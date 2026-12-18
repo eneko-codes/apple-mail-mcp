@@ -1,0 +1,230 @@
+{
+  "manifest_version": "0.3",
+  "name": "apple-mail-mcp",
+  "display_name": "Apple Mail",
+  "version": "1.0.0",
+  "description": "Read, search, organise and send macOS Mail, and manage its accounts, mailboxes, rules, signatures and settings, with every message, mailbox and recipient named and each kind of effect on its own switch.",
+  "long_description": "A local MCP server written in Swift that gives Claude access to the Mail app on this Mac, through the names of Mail's own scripting dictionary.\n\nMail has no framework a separate process can use, so this server drives Mail.app through Apple events built in its own process. Mail must be running, because this server never launches it, and Mail — not this server — is what reads the mailbox. That makes every query slow, so a search looks in one mailbox, reads a page of rows and says plainly when it had to stop early.\n\nA message is named by its subject, sender and date and addressed by an id written account/mailbox/number; a mailbox by its account and name. Every result and receipt names what it touched. Moving or deleting messages, and marking them as Junk, needs expected_names, the subjects in the order of the ids; deleting a mailbox, a rule or a signature needs expected_name; sending needs expected_name, the recipients as Mail holds them, and Mail is read again just before it sends. A name that is not the present one refuses the call and changes nothing.\n\nResults come in pages and texts in windows. Whenever more exists than a result holds, its first lines say how much there is and the exact argument that returns the rest. A call that has not finished after 120 seconds is answered with an error.\n\nEvery kind of effect has its own tool, so the permission switches below decide what Claude may do: read mail, accounts, rules, signatures and settings; change Mail's and an account's settings; move, copy, flag and mark messages; save attachments into Downloads; create, rename and delete mailboxes, rules and signatures; compose outgoing messages, replies, forwards and redirects with attachments without sending them; send one (cannot be undone); ask Mail to check for new mail or synchronize an account; import a mailbox; open a mailto URL. Deleting, sending, moving messages into Trash or Junk, marking them as Junk, turning on always_bcc_myself and rules or account settings that act by themselves need confirm=true.\n\nAn account's password is never read, returned or set. HTML composing is not offered. Files to attach or import must be in Desktop, Documents, Downloads or Code.\n\nEvery call is logged with the names of what it touched, never the body of a message, in ~/Library/Logs/codes.eneko.mcp/.\n\nThe permission is Automation, granted per target app. macOS asks the first time a tool contacts Mail, and the grant appears under System Settings → Privacy & Security → Automation.\n\nPlug and play: there is nothing to configure.\n\nNot affiliated with or endorsed by Apple Inc.",
+  "author": {
+    "name": "eneko-codes",
+    "url": "https://github.com/eneko-codes"
+  },
+  "homepage": "https://github.com/eneko-codes/apple-mail-mcp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eneko-codes/apple-mail-mcp"
+  },
+  "license": "MIT",
+  "icon": "icon.png",
+  "keywords": [
+    "mail",
+    "email",
+    "macos",
+    "apple",
+    "inbox",
+    "send",
+    "reply",
+    "forward"
+  ],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/apple-mail-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/apple-mail-mcp",
+      "args": [],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "mail_status",
+      "description": "Checks whether Mail is running and whether this server may control it, without sending Mail an Apple event. It reads no mail."
+    },
+    {
+      "name": "mail_get_application",
+      "description": "Reads the properties of the Mail application itself, named as Mail's scripting dictionary names them: how often it fetches, how replies quote and in which colors, the default message format, the fonts, the signature choice, always cc or bcc myself, the primary email address and the names of the special mailboxes. It reads no message."
+    },
+    {
+      "name": "mail_update_application",
+      "description": "Changes Mail's own settings, the ones mail_get_application marks as changeable. Each argument is one property of Mail's scripting dictionary, with its spaces written as underscores. Pass at least one. A property is read back after it is set, and the call fails when Mail does not keep it. A number outside its range is moved to the nearest allowed value and the first lines say so."
+    },
+    {
+      "name": "mail_list_accounts",
+      "description": "Lists the mail accounts with their addresses. It reads no message content and no mailbox."
+    },
+    {
+      "name": "mail_get_account",
+      "description": "Reads the properties of one account that Mail's scripting dictionary names: its type, addresses, server, port, user name, authentication, delivery account, trash and junk settings, and for IMAP and POP accounts their own settings. No credential is read."
+    },
+    {
+      "name": "mail_update_account",
+      "description": "Changes settings of one account, each argument being a property of Mail's scripting dictionary with its spaces written as underscores; 'name' is the new name, which makes the ids of that account's messages stop resolving. Pass at least one. A setting that belongs to another account type (a POP setting on an IMAP account) is refused. Each property is read back and the call fails when Mail did not keep it. No credential can be set here."
+    },
+    {
+      "name": "mail_list_smtp_servers",
+      "description": "Lists the SMTP servers Mail sends through, with their settings. No credential is read."
+    },
+    {
+      "name": "mail_list_mailboxes",
+      "description": "Lists the mailboxes of every account, or of one, with their unread counts. It reads no message content."
+    },
+    {
+      "name": "mail_create_mailbox",
+      "description": "Creates a mailbox with Mail's make command, in an account or inside another mailbox of it."
+    },
+    {
+      "name": "mail_update_mailbox",
+      "description": "Renames a mailbox. The ids of its messages stop resolving, because they hold the mailbox's name."
+    },
+    {
+      "name": "mail_delete_mailbox",
+      "description": "Deletes a mailbox with Mail's delete command, and the messages in it. Whether they are kept in a Trash mailbox depends on the account and is not reported."
+    },
+    {
+      "name": "mail_search",
+      "description": "Finds messages in one mailbox, by subject, sender, date received and read status; it reads one mailbox per call. Mail does the matching, with a whose clause, so bodies are not searched and a text matches as Mail's own 'contains' does. Reading a row costs Mail 6 Apple events. One call stops reading after 60 seconds."
+    },
+    {
+      "name": "mail_get",
+      "description": "Reads one message by its id. Reading it does not mark it as read."
+    },
+    {
+      "name": "mail_get_message_source",
+      "description": "Reads the raw source of one message, or all its headers, as Mail holds them. Reading it does not mark the message as read."
+    },
+    {
+      "name": "mail_update_message",
+      "description": "Sets the read status, flagged status, flag index, junk mail status or background color of received messages, with each property of Mail's scripting dictionary named as an argument. Pass at least one. At most 100 ids a call; an id that no longer resolves is skipped and listed. Each state is read back from Mail, except for a message that Mail has already moved out of its mailbox: junk_mail_status=true makes Mail move the messages to Junk, which empties itself, so their ids stop resolving and their state cannot be read back."
+    },
+    {
+      "name": "mail_list_attachments",
+      "description": "Lists the attachments of one received message."
+    },
+    {
+      "name": "mail_save_attachment",
+      "description": "Has Mail save one attachment of a received message into the Downloads folder, under its own name, with a \"/\" or \":\" or a control character turned into \"-\", a leading \".\" made visible and the name cut to 200 bytes: the name comes from the received message and is never trusted. Mail writes the file under a temporary name nobody else has, and the file is then given its own name, so it never overwrites: a name that is taken gets a number (\"report 2.pdf\"). The attachment must have been downloaded by Mail. The call fails if no file landed."
+    },
+    {
+      "name": "mail_list_selected_messages",
+      "description": "Lists the messages selected in Mail, or in one message viewer window. It reads what is on the person's screen."
+    },
+    {
+      "name": "mail_move_messages",
+      "description": "Moves received messages to another mailbox, with Mail's move command. The messages get new ids, so the old ids stop resolving. One call takes at most 100 ids; an id that no longer resolves is skipped and listed. Mail empties Trash and Junk mailboxes by itself, so a move into one can lose the messages."
+    },
+    {
+      "name": "mail_duplicate_messages",
+      "description": "Copies received messages to another mailbox, with Mail's duplicate command; the originals stay where they are. One call takes at most 100 ids; an id that no longer resolves is skipped and listed. Copying twice makes two copies."
+    },
+    {
+      "name": "mail_delete_messages",
+      "description": "Deletes received messages with Mail's delete command, which Mail answers as the Delete key does. Whether Mail keeps them in a Trash mailbox depends on the account and is not reported. A draft or other outgoing message is not a received message: no tool removes one. One call takes at most 100 ids; an id that no longer resolves is skipped and listed."
+    },
+    {
+      "name": "mail_list_outgoing_messages",
+      "description": "Lists the outgoing messages Mail holds: drafts being composed and replies, forwards and redirects not yet sent. Bodies are not listed."
+    },
+    {
+      "name": "mail_get_outgoing_message",
+      "description": "Reads one outgoing message."
+    },
+    {
+      "name": "mail_create_outgoing_message",
+      "description": "Creates an outgoing message in Mail without sending it. Its window stays hidden unless 'visible' is true. With save=true Mail also saves it as a draft, after the attachments and the signature are added. The message stays in Mail until it is sent or removed by hand in Mail: no tool removes it."
+    },
+    {
+      "name": "mail_update_outgoing_message",
+      "description": "Changes an outgoing message that has not been sent: its sender, subject, content or visibility, adds recipients (none can be removed here), attachments and a signature. Pass at least one. 'content' needs 'content_mode', and Mail takes the content back as plain text, so a reply loses the formatting of its quoted text."
+    },
+    {
+      "name": "mail_reply",
+      "description": "Creates a reply of a received message as an outgoing message with Mail's own command, which fills in what Mail fills in. Nothing is sent. Mail does not accept new text with the command itself. The message stays in Mail until it is sent or removed by hand in Mail: no tool removes it."
+    },
+    {
+      "name": "mail_forward",
+      "description": "Creates a forward of a received message as an outgoing message with Mail's own command, which fills in what Mail fills in. Nothing is sent. Mail does not accept new text with the command itself. The message stays in Mail until it is sent or removed by hand in Mail: no tool removes it."
+    },
+    {
+      "name": "mail_redirect",
+      "description": "Creates a redirected copy of a received message as an outgoing message with Mail's own command, which fills in what Mail fills in. Nothing is sent. Mail does not accept new text with the command itself. The message stays in Mail until it is sent or removed by hand in Mail: no tool removes it."
+    },
+    {
+      "name": "mail_send",
+      "description": "Sends one outgoing message with Mail's send command. It cannot be undone: there is no recall, and the message leaves the machine at once, always whole. If Mail has not answered after 120 seconds the call ends with an error, and the message may still go out."
+    },
+    {
+      "name": "mail_check_for_new_mail",
+      "description": "Asks Mail to check for new mail, in one account or in all of them. Mail does it in the background and the call does not wait for it."
+    },
+    {
+      "name": "mail_synchronize",
+      "description": "Asks Mail to synchronize one IMAP account with its server. Mail does it in the background and the call does not wait for it."
+    },
+    {
+      "name": "mail_import_mailbox",
+      "description": "Imports a mailbox exported by Mail, or a folder of them, with Mail's import command. The path must be inside the Desktop, Documents, Downloads or Code folder of the home folder. Importing twice imports twice."
+    },
+    {
+      "name": "mail_open_mailto",
+      "description": "Opens a mailto URL in Mail, which shows a new message window filled in from it. It changes what is on the person's screen; nothing is sent."
+    },
+    {
+      "name": "mail_list_rules",
+      "description": "Lists Mail's message rules."
+    },
+    {
+      "name": "mail_get_rule",
+      "description": "Reads one rule: its actions, settings and conditions."
+    },
+    {
+      "name": "mail_create_rule",
+      "description": "Creates a message rule with Mail's make command, with the settings and the conditions given. A rule that runs a script cannot be made here."
+    },
+    {
+      "name": "mail_update_rule",
+      "description": "Changes the settings of a rule and adds conditions to it; a condition is removed with mail_delete_rule_condition. Pass at least one. Each setting is read back."
+    },
+    {
+      "name": "mail_delete_rule",
+      "description": "Deletes a rule with Mail's delete command. It cannot be undone from here."
+    },
+    {
+      "name": "mail_delete_rule_condition",
+      "description": "Deletes one condition of a rule, which cannot be undone from here. The conditions after it move up by one."
+    },
+    {
+      "name": "mail_list_signatures",
+      "description": "Lists Mail's signatures by name."
+    },
+    {
+      "name": "mail_get_signature",
+      "description": "Reads one signature's content. Mail returns the styled version over the plain text when there is one, as plain text here."
+    },
+    {
+      "name": "mail_create_signature",
+      "description": "Creates a signature with Mail's make command."
+    },
+    {
+      "name": "mail_update_signature",
+      "description": "Changes a signature's name or content. Pass at least one; the content is replaced whole and Mail keeps it as plain text."
+    },
+    {
+      "name": "mail_delete_signature",
+      "description": "Deletes a signature with Mail's delete command. It cannot be undone from here."
+    },
+    {
+      "name": "mail_list_message_viewers",
+      "description": "Lists Mail's message viewer windows with their sort column, sort direction, visible panes and columns."
+    },
+    {
+      "name": "mail_update_message_viewer",
+      "description": "Changes how a message viewer window looks: its sort column and direction, whether the mailbox list and the preview pane are visible, and which columns show. It changes what is on the person's screen. Pass at least one."
+    }
+  ],
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": [
+      "darwin"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>apple-mail-mcp</string>
+	<key>CFBundleIdentifier</key>
+	<string>codes.eneko.apple-mail-mcp</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Lets Claude read, organise and send your mail, as you allow each tool, by controlling the Mail app through this local MCP server.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Lets Claude pass Mail the files it attaches or imports from your Desktop through this local MCP server.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Lets Claude pass Mail the files it attaches or imports from your Documents folder through this local MCP server.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Lets Claude pass Mail the files it attaches or imports from, and have Mail save attachments to, your Downloads folder through this local MCP server.</string>
+</dict>
+</plist>
