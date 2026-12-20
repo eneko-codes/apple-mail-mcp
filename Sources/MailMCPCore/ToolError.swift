@@ -130,7 +130,7 @@ public enum ToolError: Error, Equatable {
                 '\(ToolStandard.echo(raw))' is not a message id from this server.
 
                 A message id is written 'account/mailbox/number' (a '/' or '%' inside a name is written %2F or %25) \
-                and comes from the id field of mail_search, mail_get or mail_list_selected_messages. It cannot be \
+                and comes from the id field of mail_search, mail_get_message or mail_list_selected_messages. It cannot be \
                 carried over from another tool.
                 """
 

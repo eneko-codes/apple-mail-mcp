@@ -78,7 +78,7 @@ struct ObjectToolsTests {
         #expect(deleted.text.contains("Deleted mailbox Personal / Invoices") && deleted.text.contains("it is no longer listed"))
     }
 
-    @Test("The state of messages is changed and read back, and mail_get shows it")
+    @Test("The state of messages is changed and read back, and mail_get_message shows it")
     func messageState() async {
         let store = FakeMailStore()
         let id = Value.string(Fixtures.messages[0].id.encoded)

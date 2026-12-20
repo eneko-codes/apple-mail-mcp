@@ -85,7 +85,7 @@
       "description": "Finds messages in one mailbox, by subject, sender, date received and read status; it reads one mailbox per call. Mail does the matching, with a whose clause, so bodies are not searched and a text matches as Mail's own 'contains' does. Reading a row costs Mail 6 Apple events. One call stops reading after 60 seconds."
     },
     {
-      "name": "mail_get",
+      "name": "mail_get_message",
       "description": "Reads one message by its id. Reading it does not mark it as read."
     },
     {
@@ -113,7 +113,7 @@
       "description": "Moves received messages to another mailbox, with Mail's move command. The messages get new ids, so the old ids stop resolving. One call takes at most 100 ids; an id that no longer resolves is skipped and listed. Mail empties Trash and Junk mailboxes by itself, so a move into one can lose the messages."
     },
     {
-      "name": "mail_duplicate_messages",
+      "name": "mail_copy_messages",
       "description": "Copies received messages to another mailbox, with Mail's duplicate command; the originals stay where they are. One call takes at most 100 ids; an id that no longer resolves is skipped and listed. Copying twice makes two copies."
     },
     {

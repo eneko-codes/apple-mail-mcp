@@ -333,7 +333,7 @@ struct BoundsTests {
         #expect(seen == Array(0..<total))
     }
 
-    @Test("A sender or subject wider than its column is clipped, the result says so before the data, and mail_get returns it whole")
+    @Test("A sender or subject wider than its column is clipped, the result says so before the data, and mail_get_message returns it whole")
     func clippedFieldsAreAnnounced() async {
         let longSubject = "Invented subject " + String(repeating: "s", count: 100) + " END-OF-SUBJECT"
         let longSender = "Invented Sender " + String(repeating: "n", count: 40) + " <tail@fictitious.invalid>"
@@ -346,8 +346,8 @@ struct BoundsTests {
         #expect(
             listed.text.hasPrefix(
                 """
-                Sender is clipped to \(Configuration.senderWidth) characters in each row. Read one in full with mail_get.
-                Subject is clipped to \(Configuration.subjectWidth) characters in each row. Read one in full with mail_get.
+                Sender is clipped to \(Configuration.senderWidth) characters in each row. Read one in full with mail_get_message.
+                Subject is clipped to \(Configuration.subjectWidth) characters in each row. Read one in full with mail_get_message.
 
 
                 """))
