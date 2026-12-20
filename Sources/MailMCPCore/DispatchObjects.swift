@@ -66,7 +66,7 @@ extension MailTools {
 
     func updateAccount(_ arguments: Arguments) async throws -> ToolReply {
         let name = try arguments.requiredString("account")
-        let values = try arguments.propertyValues(Properties.everyAccountProperty)
+        let values = try arguments.propertyValues(Properties.accountSettings)
         try requireChange(values, ToolCatalog.updateAccountName)
         concerning([accountObject(name)])
         if !Self.accountSettingsThatLeaveTheMac.isDisjoint(with: values.keys) || Self.accountSettingsDeleteMail(values) {
@@ -80,10 +80,27 @@ extension MailTools {
             throw ToolError.notForAccountType(property: property, type: type)
         }
         let current = try await verified(values, of: .account(name), what: "account", listedBy: ToolCatalog.accountsName)
+        return ToolReply(
+            ToolStandard.withNotices(
+                arguments.notices, format.changed("Changed. Mail now holds:", Properties.accountSettings, current)),
+            objects: [accountObject(name)])
+    }
+
+    func renameAccount(_ arguments: Arguments) async throws -> ToolReply {
+        let account = try arguments.requiredString("account")
+        let expected = try arguments.requiredString("expected_name")
+        let name = try arguments.requiredString("name")
+        concerning([accountObject(account)])
+        let present = try presentName(
+            try await store.values(of: .account(account), [Properties.accountCommon[0]]), what: "account",
+            listedBy: ToolCatalog.accountsName)
+        try requireName(expected, is: present, kind: "account")
+        let current = try await verified(["name": .text(name)], of: .account(account), what: "account", listedBy: ToolCatalog.accountsName)
         let now = current["name"]?.shown ?? name
         return ToolReply(
             ToolStandard.withNotices(
-                arguments.notices, format.changed("Changed. Mail now holds:", Properties.everyAccountProperty, current)),
+                arguments.notices,
+                "Renamed the account \(Format.oneLine(present)) to \(Format.oneLine(now)). The ids of its messages no longer resolve: run mail_search again."),
             objects: [accountObject(now)])
     }
 
@@ -132,17 +149,22 @@ extension MailTools {
             objects: [Self.mailboxObject(account: owner.isEmpty ? account : owner, name: made)])
     }
 
-    func updateMailbox(_ arguments: Arguments) async throws -> ToolReply {
+    func renameMailbox(_ arguments: Arguments) async throws -> ToolReply {
         let account = try arguments.requiredString("account")
         let mailbox = try arguments.requiredString("mailbox")
+        let expected = try arguments.requiredString("expected_name")
         let name = try arguments.requiredString("name")
         concerning([Self.mailboxObject(account: account, name: mailbox)])
-        let current = try await verified(["name": .text(name)], of: .mailbox(account: account, name: mailbox), what: "mailbox", listedBy: ToolCatalog.mailboxesName)
+        let target = MailObject.mailbox(account: account, name: mailbox)
+        let present = try presentName(
+            try await store.values(of: target, [Properties.mailbox[0]]), what: "mailbox", listedBy: ToolCatalog.mailboxesName)
+        try requireName(expected, is: present, kind: "mailbox")
+        let current = try await verified(["name": .text(name)], of: target, what: "mailbox", listedBy: ToolCatalog.mailboxesName)
         let now = current["name"]?.shown ?? name
         return ToolReply(
             ToolStandard.withNotices(
                 arguments.notices,
-                "Renamed \(Format.oneLine(Names.mailbox(account: account, name: mailbox))) to \(Format.oneLine(now))."),
+                "Renamed \(Format.oneLine(Names.mailbox(account: account, name: mailbox))) to \(Format.oneLine(now)). The ids of its messages no longer resolve: run mail_search again."),
             objects: [Self.mailboxObject(account: account, name: now)])
     }
 
@@ -166,12 +188,21 @@ extension MailTools {
     }
 
     func updateMessage(_ arguments: Arguments) async throws -> ToolReply {
-        let values = try arguments.propertyValues(Properties.messageState)
+        let values = try arguments.propertyValues(Properties.messageSettings)
         try requireChange(values, ToolCatalog.updateMessageName)
-        let movesToJunk = values["junk mail status"] == .boolean(true)
-        if movesToJunk, !arguments.isGiven("expected_names") { throw ToolError.junkNeedsNames }
-        let batch = try arguments.messageBatch(requiringNames: movesToJunk)
-        if movesToJunk { try needConfirm(arguments, ToolCatalog.updateMessageName) }
+        let batch = try arguments.messageBatch(requiringNames: false)
+        return try await changeMessages(batch, values: values, arguments)
+    }
+
+    func junk(_ arguments: Arguments) async throws -> ToolReply {
+        let batch = try arguments.messageBatch(requiringNames: true)
+        try needConfirm(arguments, ToolCatalog.junkName)
+        return try await changeMessages(batch, values: ["junk mail status": .boolean(true)], arguments)
+    }
+
+    private func changeMessages(
+        _ batch: [(id: EmailID, expected: String?)], values: [String: PropertyValue], _ arguments: Arguments
+    ) async throws -> ToolReply {
         let present = try await presentMessages(batch)
         var processed = 0
         var missing: [EmailID] = []

@@ -45,16 +45,8 @@ struct ConfirmationTests {
     static let staticallyRefused: [Case] = [
         Case(tool: ToolCatalog.deleteName, arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"]], note: "delete messages"),
         Case(
-            tool: ToolCatalog.moveName,
-            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"], "to_account": "Personal", "to_mailbox": "Trash"],
-            note: "move to Trash"),
-        Case(
-            tool: ToolCatalog.moveName,
-            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"], "to_account": "Personal", "to_mailbox": "Papelera"],
-            note: "move to a Spanish Trash"),
-        Case(
-            tool: ToolCatalog.updateMessageName,
-            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"], "junk_mail_status": true],
+            tool: ToolCatalog.junkName,
+            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"]],
             note: "mark as Junk"),
         Case(tool: ToolCatalog.updateApplicationName, arguments: ["always_bcc_myself": true], note: "always bcc myself"),
         Case(tool: ToolCatalog.updateApplicationName, arguments: ["always_cc_myself": true], note: "always cc myself"),
@@ -122,14 +114,6 @@ struct ConfirmationTests {
     }
 
     static let dynamicallyRefused: [Case] = [
-        Case(
-            tool: ToolCatalog.moveName,
-            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"], "to_account": "Personal", "to_mailbox": "Corbeille Locale"],
-            note: "a move into Mail's own Trash, by its name"),
-        Case(
-            tool: ToolCatalog.moveName,
-            arguments: ["ids": [idOfFirstMessage], "expected_names": ["Invoice for July"], "to_account": "Personal", "to_mailbox": "rebut local"],
-            note: "a move into Mail's own Junk, by its name"),
         Case(tool: ToolCatalog.createRuleName, arguments: ["name": "N", "move_message": box("Corbeille Locale")], note: "new rule moves to Mail's own Trash, by its name"),
         Case(tool: ToolCatalog.createRuleName, arguments: ["name": "N", "move_message": box("rebut local")], note: "new rule moves to Mail's own Junk, by its name"),
         Case(tool: ToolCatalog.updateRuleName, arguments: ["rule": "Dormant", "enabled": true], note: "a dormant rule that moves to Trash is switched on"),
@@ -194,6 +178,60 @@ struct ConfirmationTests {
         #expect(!result.isError, "\(permitted): \(result.text)")
     }
 
+    static let discardingDestinations = [
+        "Trash", "Papelera", "Corbeille Locale", "rebut local", "Junk", "Deleted Messages", "Bandeja/Papelera",
+    ]
+
+    @Test("A move into a Trash or Junk mailbox is refused, whatever it is called and whatever else is passed, and names the tools that do it", arguments: discardingDestinations)
+    func movesIntoDiscardingMailboxesAreRefused(_ destination: String) async {
+        let store = FakeMailStore()
+        Self.prepare(store)
+        let arguments: [String: Value] = [
+            "ids": [Self.idOfFirstMessage], "expected_names": ["Invoice for July"], "to_account": "Personal",
+            "to_mailbox": .string(destination),
+        ]
+        let result = await call(ToolCatalog.moveName, arguments, store: store)
+        #expect(result.isError && result.failure == "ToolError.discardingDestination", "\(destination): \(result.text)")
+        #expect(result.text.contains(ToolCatalog.deleteName) && result.text.contains(ToolCatalog.junkName))
+        #expect(store.moved.isEmpty)
+        let confirmed = await call(ToolCatalog.moveName, arguments.merging(["confirm": true]) { $1 }, store: store)
+        #expect(confirmed.isError && confirmed.text.hasPrefix("'confirm' is not an argument of mail_move_messages"))
+        #expect(store.moved.isEmpty)
+    }
+
+    @Test("Junk status, which moves messages to Junk, and an account's name are not set through the update tools, and the refusal names the tool that does it")
+    func redirectedArgumentsAreRefused() async {
+        let store = FakeMailStore()
+        Self.prepare(store)
+        for (tool, arguments, instead) in [
+            (
+                ToolCatalog.updateMessageName,
+                ["ids": [Self.idOfFirstMessage], "junk_mail_status": true] as [String: Value], ToolCatalog.junkName
+            ),
+            (
+                ToolCatalog.updateMessageName,
+                ["ids": [Self.idOfFirstMessage], "junk_mail_status": false] as [String: Value], ToolCatalog.moveName
+            ),
+            (
+                ToolCatalog.updateAccountName, ["account": "Personal", "name": "Home"] as [String: Value],
+                ToolCatalog.renameAccountName
+            ),
+        ] {
+            let result = await call(tool, arguments, store: store)
+            #expect(result.isError && result.failure == "ToolError.argumentMoved", "\(tool): \(result.text)")
+            #expect(result.text.contains(instead) && result.text.hasSuffix("Nothing was changed."), "\(tool): \(result.text)")
+        }
+        #expect(store.written.isEmpty && store.moved.isEmpty && store.objects[.account("Home")] == nil)
+        for (tool, arguments) in ToolCatalog.redirectedArguments {
+            #expect(ToolCatalog.all().contains { $0.name == tool })
+            for (argument, instead) in arguments {
+                let schema = ToolCatalog.all().first { $0.name == tool }?.inputSchema.objectValue?["properties"]?.objectValue
+                #expect(schema?[argument] == nil, "\(tool).\(argument) is still in the schema")
+                #expect(ToolCatalog.all().contains { instead.contains($0.name) }, "\(tool).\(argument): \(instead)")
+            }
+        }
+    }
+
     @Test("A redirect, a reply and a forward only make a draft; the one way out is mail_send, and it needs confirm=true")
     func theOnlyWayOutIsSend() async {
         let store = FakeMailStore()
@@ -212,7 +250,7 @@ struct ConfirmationTests {
     @Test("Every tool that deletes or sends declares confirm as required and is marked destructive")
     func schemasDemandConfirmation() {
         for name in [
-            ToolCatalog.deleteName, ToolCatalog.deleteMailboxName, ToolCatalog.deleteSignatureName, ToolCatalog.deleteRuleName,
+            ToolCatalog.deleteName, ToolCatalog.junkName, ToolCatalog.deleteMailboxName, ToolCatalog.deleteSignatureName, ToolCatalog.deleteRuleName,
             ToolCatalog.deleteRuleConditionName, ToolCatalog.sendName,
         ] {
             let tool = ToolCatalog.all().first { $0.name == name }!

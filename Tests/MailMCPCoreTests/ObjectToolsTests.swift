@@ -43,8 +43,10 @@ struct ObjectToolsTests {
         let pop = await run(
             ToolCatalog.updateAccountName, ["account": "Personal", "delete_mail_on_server": true, "confirm": true], store: store)
         #expect(pop.isError && pop.text.contains("not a setting of an account of type imap"))
-        let renamed = await run(ToolCatalog.updateAccountName, ["account": "Personal", "name": "Home"], store: store)
+        let renamed = await run(
+            ToolCatalog.renameAccountName, ["account": "Personal", "expected_name": "Personal", "name": "Home"], store: store)
         #expect(!renamed.isError && store.objects[.account("Home")] != nil)
+        #expect(renamed.text.hasPrefix("Renamed the account Personal to Home."))
         let missing = await run(ToolCatalog.getAccountName, ["account": "Nowhere"], store: store)
         #expect(missing.isError && missing.text.contains("mail_list_accounts"))
         let empty = await run(ToolCatalog.updateAccountName, ["account": "Home"], store: store)
@@ -60,8 +62,10 @@ struct ObjectToolsTests {
         let nested = await run(ToolCatalog.createMailboxName, ["account": "Personal", "name": "2026", "container": "Receipts"], store: store)
         #expect(!nested.isError && store.created.last?.container == .mailbox(account: "Personal", name: "Receipts"))
         let renamed = await run(
-            ToolCatalog.updateMailboxName, ["account": "Personal", "mailbox": "Receipts", "name": "Invoices"], store: store)
-        #expect(!renamed.isError && renamed.text == "Renamed Personal / Receipts to Invoices.")
+            ToolCatalog.renameMailboxName,
+            ["account": "Personal", "mailbox": "Receipts", "expected_name": "Receipts", "name": "Invoices"], store: store)
+        #expect(!renamed.isError && renamed.text.hasPrefix("Renamed Personal / Receipts to Invoices."))
+        #expect(renamed.text.contains("The ids of its messages no longer resolve: run mail_search again."))
         let refused = await run(
             ToolCatalog.deleteMailboxName, ["account": "Personal", "mailbox": "Invoices", "expected_name": "Invoices"], store: store)
         #expect(refused.isError && refused.text.hasPrefix("mail_delete_mailbox requires confirm=true."))
@@ -78,13 +82,13 @@ struct ObjectToolsTests {
         #expect(deleted.text.contains("Deleted mailbox Personal / Invoices") && deleted.text.contains("it is no longer listed"))
     }
 
-    @Test("The state of messages is changed and read back, and mail_get shows it")
+    @Test("The state of messages is changed and read back, and mail_get_message shows it")
     func messageState() async {
         let store = FakeMailStore()
         let id = Value.string(Fixtures.messages[0].id.encoded)
         let result = await run(
             ToolCatalog.updateMessageName,
-            ["ids": [id], "read_status": true, "flagged_status": true, "flag_index": 2, "background_color": "orange", "junk_mail_status": false],
+            ["ids": [id], "read_status": true, "flagged_status": true, "flag_index": 2, "background_color": "orange"],
             store: store)
         #expect(!result.isError && result.text.hasPrefix("Changed 1 message of 1."))
         let held = store.objects[.message(Fixtures.messages[0].id)]
@@ -339,7 +343,7 @@ struct ObjectToolsTests {
         let store = FakeMailStore()
         store.readBackIsEmpty = true
         let id = Fixtures.messages[0].id
-        let result = await run(ToolCatalog.updateMessageName, ["ids": [.string(id.encoded)], "expected_names": ["Invoice for July"], "junk_mail_status": true, "confirm": true], store: store)
+        let result = await run(ToolCatalog.junkName, ["ids": [.string(id.encoded)], "expected_names": ["Invoice for July"], "confirm": true], store: store)
         #expect(!result.isError && result.text.hasPrefix("Changed 1 message of 1."), "\(result.text)")
         #expect(result.text.contains("Mail may have moved the messages"))
         #expect(result.text.contains("Read back from Mail for 0 messages; 1 message had already left the mailbox, so their state could not be read back."))
@@ -376,7 +380,8 @@ struct ObjectToolsTests {
         #expect(!result.text.contains(long))
         store.objects[.mailbox(account: "Personal", name: "INBOX")] = ["name": .text("INBOX")]
         store.keepsWrites = false
-        let lost = await run(ToolCatalog.updateMailboxName, ["account": "Personal", "mailbox": "INBOX", "name": "Other"], store: store)
+        let lost = await run(ToolCatalog.renameMailboxName,
+            ["account": "Personal", "mailbox": "INBOX", "expected_name": "INBOX", "name": "Other"], store: store)
         #expect(lost.isError && lost.text.contains("'name'") && lost.text.contains("was not kept"))
     }
 

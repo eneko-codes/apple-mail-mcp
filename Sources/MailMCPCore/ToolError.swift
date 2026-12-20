@@ -16,7 +16,8 @@ public enum ToolError: Error, Equatable {
     case nameMismatch(kind: String, expected: String, present: String, field: String)
     case namesMismatch(kind: String, differences: [NameDifference], total: Int)
     case expectedNamesCount(ids: Int, names: Int)
-    case junkNeedsNames
+    case argumentMoved(name: String, tool: String, instead: String)
+    case discardingDestination(mailbox: String)
     case notAvailable(MailAvailability)
     case missingArgument(String)
     case badArgument(name: String, reason: String)
@@ -100,10 +101,14 @@ public enum ToolError: Error, Equatable {
                 expected_names holds one subject for each id, in the same order.
                 """
 
-        case .junkNeedsNames:
+        case .argumentMoved(let name, let tool, let instead):
+            return "'\(ToolStandard.echo(name))' is not an argument of \(tool). \(instead) Nothing was changed."
+
+        case .discardingDestination(let mailbox):
             return """
-                junk_mail_status=true moves messages to Junk, so expected_names (the subjects, in the order of ids) \
-                and confirm=true are required with it. Nothing was changed.
+                '\(ToolStandard.echo(mailbox))' is a Trash or Junk mailbox, which Mail empties by itself, so \
+                \(ToolCatalog.moveName) does not move into it. \(ToolCatalog.deleteName) moves messages to Trash and \
+                \(ToolCatalog.junkName) marks them as junk. Nothing was moved.
                 """
 
         case .badArgument(let name, let reason):
@@ -130,7 +135,7 @@ public enum ToolError: Error, Equatable {
                 '\(ToolStandard.echo(raw))' is not a message id from this server.
 
                 A message id is written 'account/mailbox/number' (a '/' or '%' inside a name is written %2F or %25) \
-                and comes from the id field of mail_search, mail_get or mail_list_selected_messages. It cannot be \
+                and comes from the id field of mail_search, mail_get_message or mail_list_selected_messages. It cannot be \
                 carried over from another tool.
                 """
 
@@ -250,19 +255,11 @@ public enum ToolError: Error, Equatable {
                     brought back from here. Show the person the change first, then call again with confirm=true.
                     """
             }
-            if tool == ToolCatalog.moveName {
+            if tool == ToolCatalog.junkName {
                 return """
-                    mail_move_messages requires confirm=true when the destination is a Trash or Junk mailbox.
-
-                    Mail empties those by itself, so the messages may be lost for good. Show the person which \
-                    messages go there first, then call again with confirm=true. Nothing was moved.
-                    """
-            }
-            if tool == ToolCatalog.updateMessageName {
-                return """
-                    mail_update_message requires confirm=true with junk_mail_status=true, because Mail moves \
-                    the messages to Junk, which it empties by itself. Show the person which messages are \
-                    marked first, then call again with confirm=true. Nothing was changed.
+                    mail_junk_messages requires confirm=true, because Mail moves the messages to Junk, which it \
+                    empties by itself. Show the person which messages are marked first, then call again with \
+                    confirm=true. Nothing was changed.
                     """
             }
             if tool == ToolCatalog.updateApplicationName {
@@ -378,8 +375,8 @@ public enum ToolError: Error, Equatable {
                 : "Mail failed an Apple event (error \(number)\(text.isEmpty ? "" : ": " + Self.clipped(text, to: Configuration.failureDetailWidth)))."
             let effect =
                 mayHaveChanged
-                ? "The change may still have been made: read the object again before repeating anything."
-                : "Nothing was changed: this call only reads. For \(ToolCatalog.searchName), narrow by subject, sender, from_date or to_date; for a listing that takes a limit, lower it."
+                ? "The change may still have been made: read the object again before repeating anything. mail_status says whether Mail still answers."
+                : "Nothing was changed: this call only reads. mail_status says whether Mail still answers. For \(ToolCatalog.searchName), narrow by subject, sender, from_date or to_date; for a listing that takes a limit, lower it."
             return "\(what)\n\n\(effect)"
 
         case .emptyIdentifier(let what):
