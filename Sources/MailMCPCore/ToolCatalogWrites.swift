@@ -3,52 +3,25 @@ import Foundation
 extension ToolCatalog {
 
     static let destinationProperties: [String: Value] = [
-        "to_account": string("The account of the destination mailbox, exactly as mail_list_accounts names it."),
-        "to_mailbox": string("The destination mailbox, exactly as mail_list_mailboxes names it."),
+        "to_account": string("The account of the destination mailbox."),
+        "to_mailbox": string("The destination mailbox."),
     ]
 
     static let move = Tool(
         name: moveName,
         title: "Move messages to a mailbox",
-        description: """
-            Moves received messages to another mailbox, with Mail's move command. The \
-            messages get new ids, so the old ids stop resolving. \
-            One call takes at most \(Configuration.messageBatchLimit) ids; an id that no \
-            longer resolves is skipped and listed. Mail empties Trash and Junk mailboxes by \
-            itself, so a move into one can lose the messages.
-
-            Returns how many messages were moved and where to, each moved message by its subject, sender and \
-            date (the first \(Configuration.receiptNames), then the count), the ids that were not found, and what \
-            Mail's message counts showed afterwards: the source mailboxes holding fewer messages and the \
-            destination more.
-
-            Refuses a call whose expected_names differ from the present subjects, naming both, and a move into a \
-            Trash or Junk mailbox without confirm=true. Nothing is moved in either case.
-            """,
+        description: "Moves received messages to another mailbox.",
         inputSchema: object(
-            properties: [
-                "ids": messageIDs, "expected_names": expectedSubjects,
-                "confirm": boolean(
-                    "Must be true when the destination is a Trash or Junk mailbox, because Mail empties those by itself. Not needed for any other destination."),
-            ].merging(destinationProperties) { first, _ in first },
+            properties: ["ids": messageIDs, "expected_names": expectedSubjects]
+                .merging(destinationProperties) { first, _ in first },
             required: ["ids", "expected_names", "to_account", "to_mailbox"]),
-        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false),
-        effect: .update, on: "message",
-        unconfirmedBecause: "A move keeps the message in the destination mailbox, and only a move into a Trash or Junk mailbox needs confirm=true, which the call refuses without it.")
+        annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false),
+        effect: .update, on: "message")
 
     static let duplicate = Tool(
         name: duplicateName,
         title: "Copy messages to a mailbox",
-        description: """
-            Copies received messages to another mailbox, with Mail's duplicate command; the \
-            originals stay where they are. One call takes at most \
-            \(Configuration.messageBatchLimit) ids; an id that no longer resolves is skipped \
-            and listed. Copying twice makes two copies.
-
-            Returns how many messages were copied and where to, each copied message by its subject, sender and \
-            date (the first \(Configuration.receiptNames), then the count), the ids that were not found, and \
-            whether the destination mailbox's message count grew by that many afterwards.
-            """,
+        description: "Copies received messages to another mailbox.",
         inputSchema: object(
             properties: ["ids": messageIDs].merging(destinationProperties) { first, _ in first },
             required: ["ids", "to_account", "to_mailbox"]),
@@ -57,43 +30,32 @@ extension ToolCatalog {
     static let delete = Tool(
         name: deleteName,
         title: "Delete messages",
-        description: """
-            Deletes received messages with Mail's delete command, which Mail answers as the \
-            Delete key does. Whether Mail keeps them in a Trash mailbox depends on the \
-            account and is not reported. A draft or other outgoing message is not a received \
-            message: no tool removes one. One call takes at most \
-            \(Configuration.messageBatchLimit) ids; an id that no longer resolves is skipped \
-            and listed.
-
-            Returns how many messages were deleted, each by its subject, sender and date (the first \
-            \(Configuration.receiptNames), then the count), the ids that were not found, and whether the \
-            source mailboxes' message counts fell by that many afterwards.
-
-            Refuses a call whose expected_names differ from the present subjects, naming both, and a call \
-            without confirm=true, which states that the person has seen which messages will be deleted and \
-            agreed. Nothing is deleted in either case.
-            """,
+        description: "Deletes received messages.",
         inputSchema: object(
             properties: [
                 "ids": messageIDs, "expected_names": expectedSubjects,
-                "confirm": boolean("Must be true. Without it nothing is deleted."),
+                "confirm": boolean("True when the person agreed to delete these messages."),
             ], required: ["ids", "expected_names", "confirm"]),
         annotations: destroys, effect: .delete, on: "message")
+
+    static let junk = Tool(
+        name: junkName,
+        title: "Mark messages as junk",
+        description: "Marks received messages as junk, which moves them to the Junk mailbox.",
+        inputSchema: object(
+            properties: [
+                "ids": messageIDs, "expected_names": expectedSubjects,
+                "confirm": boolean("True when the person agreed to mark these messages as junk."),
+            ], required: ["ids", "expected_names", "confirm"]),
+        annotations: destroys, effect: .update, on: "message")
 
     static let listOutgoing = Tool(
         name: listOutgoingName,
         title: "List outgoing messages",
-        description: """
-            Lists the outgoing messages Mail holds: drafts being composed and replies, \
-            forwards and redirects not yet sent. Bodies are not listed.
-
-            Returns \(Configuration.outgoingLimit) rows to a page, in Mail's order, one line \
-            each with the id, whether its window is visible, the sender, the subject and how \
-            many to, cc and bcc recipients it has.
-            """,
+        description: "Lists the outgoing messages Mail holds, such as drafts and replies not yet sent.",
         inputSchema: object(properties: [
             "limit": limit(
-                "outgoing messages", range: Configuration.outgoingLimitRange,
+                "Outgoing messages", range: Configuration.outgoingLimitRange,
                 default: Configuration.outgoingLimit),
             "offset": offset,
         ]),
@@ -102,30 +64,20 @@ extension ToolCatalog {
     static let getOutgoing = Tool(
         name: getOutgoingName,
         title: "Read one outgoing message",
-        description: """
-            Reads one outgoing message.
-
-            Returns its id, sender, visibility, signature and the count of its attachments (Mail does not \
-            give their names), then its text (subject, the recipients in the form mail_send takes, every \
-            recipient list and the content as plain text) in a window of \(Configuration.defaultMaxCharacters) \
-            characters.
-            """,
+        description: "Reads one outgoing message.",
         inputSchema: object(
             properties: [
                 "id": integer(outgoingIDHelp, range: Configuration.outgoingIdentifierRange),
                 "character_offset": integer(
-                    "Number of characters of the text to skip. A result that does not hold all of it says the value to pass for the rest.",
+                    "Characters of the text to skip.",
                     range: Configuration.characterOffsetRange, default: 0),
                 "max_characters": integer(
-                    "The most characters of the text to return.",
+                    "Characters of the text to return.",
                     range: Configuration.maxCharactersRange, default: Configuration.defaultMaxCharacters),
             ], required: ["id"]),
         annotations: readOnly, effect: .read, on: "outgoing message")
 
-    static let outgoingIDHelp = """
-        The outgoing message's id, as mail_list_outgoing_messages, mail_create_outgoing_message, \
-        mail_reply, mail_forward or mail_redirect returned it.
-        """
+    static let outgoingIDHelp = "The id of the outgoing message."
 
     static let recipientProperties: [String: Value] = [
         "to_recipients": stringArray("To addresses; everyone can see these."),
@@ -133,33 +85,16 @@ extension ToolCatalog {
         "bcc_recipients": stringArray("Bcc addresses; hidden from the other recipients."),
     ]
 
-    static let senderHelp = """
-        Send from this address. Must be one of this Mail installation's own addresses, as \
-        listed by mail_list_accounts; Mail would otherwise send from its default account \
-        without a word.
-        """
+    static let senderHelp = "Address to send from, one of this Mail installation's own."
 
-    static let attachmentsProperty = stringArray(
-        """
-        Files to attach, as absolute paths or paths starting with ~/ inside the Desktop, Documents, Downloads or Code folder of the home folder, at most \
-        \(Configuration.attachmentsPerCall) a call. Mail attaches them as they are.
-        """)
+    static let attachmentsProperty = stringArray("Paths of the files to attach.", maxItems: Configuration.attachmentsPerCall)
 
-    static let signatureProperty = string(
-        "The name of the signature to use, exactly as mail_list_signatures names it.")
+    static let signatureProperty = string("The name of the signature to use.")
 
     static let createOutgoing = Tool(
         name: createOutgoingName,
         title: "Create an outgoing message",
-        description: """
-            Creates an outgoing message in Mail without sending it. Its window stays hidden \
-            unless 'visible' is true. With save=true Mail also saves it as a draft, after the \
-            attachments and the signature are added. The message stays in Mail until it is \
-            sent or removed by hand in Mail: no tool removes it.
-
-            Returns the new outgoing message's id, sender, recipients, the count of its \
-            attachments (Mail does not give their names) and the start of its text.
-            """,
+        description: "Creates an outgoing message in Mail without sending it.",
         inputSchema: object(
             properties: [
                 "sender": string(senderHelp),
@@ -176,22 +111,15 @@ extension ToolCatalog {
     static let updateOutgoing = Tool(
         name: updateOutgoingName,
         title: "Change an outgoing message",
-        description: """
-            Changes an outgoing message that has not been sent: its sender, subject, \
-            content or visibility, adds recipients (none can be removed here), attachments and a signature. Pass at \
-            least one. 'content' needs 'content_mode', and Mail takes the content back as \
-            plain text, so a reply loses the formatting of its quoted text.
-
-            Returns the outgoing message as Mail holds it now.
-            """,
+        description: "Changes an outgoing message that has not been sent.",
         inputSchema: object(
             properties: [
                 "id": integer(outgoingIDHelp, range: Configuration.outgoingIdentifierRange),
                 "sender": string(senderHelp),
                 "subject": string("The new subject line."),
-                "content": string("Plain text to put in the content, as 'content_mode' says."),
+                "content": string("Plain text to put in the content."),
                 "content_mode": enumeration(
-                    "How 'content' joins what is there: replace it, or add it before or after.",
+                    "How content joins what is there.",
                     ["replace", "prepend", "append"]),
                 "visible": boolean("Whether Mail shows the message's window."),
                 "attachments": attachmentsProperty,
@@ -206,15 +134,7 @@ extension ToolCatalog {
         Tool(
             name: name,
             title: title,
-            description: """
-                Creates \(verb) of a received message as an outgoing message with Mail's own \
-                command, which fills in what Mail fills in. Nothing is sent. Mail does not \
-                accept new text with the command itself. The message stays in Mail until it is \
-                sent or removed by hand in Mail: no tool removes it.
-
-                Returns the new outgoing message's id, sender, recipients, the count of its \
-                attachments (Mail does not give their names) and the start of its text.
-                """,
+            description: "Creates \(verb) as an outgoing message without sending it.",
             inputSchema: object(
                 properties: [
                     "id": string(messageIDHelp),
@@ -226,46 +146,22 @@ extension ToolCatalog {
     }
 
     static let reply = compose(
-        replyName, "Reply to a message", "a reply",
+        replyName, "Reply to a message", "a reply to a received message",
         ["reply_to_all": boolean("Whether to reply to all recipients, not the sender only.", default: false)])
 
-    static let forward = compose(forwardName, "Forward a message", "a forward", [:])
+    static let forward = compose(forwardName, "Forward a message", "a forward of a received message", [:])
 
-    static let redirect = compose(redirectName, "Redirect a message", "a redirected copy", [:])
+    static let redirect = compose(redirectName, "Redirect a message", "a redirected copy of a received message", [:])
 
     static let send = Tool(
         name: sendName,
         title: "Send an outgoing message",
-        description: """
-            Sends one outgoing message with Mail's send command. It cannot be undone: there \
-            is no recall, and the message leaves the machine at once, always whole. If Mail \
-            has not answered after \(Configuration.callTimeLimit.components.seconds) seconds \
-            the call ends with an error, and the message may still go out.
-
-            Reads the message from Mail just before it is sent, and sends nothing if it changed \
-            between the two reads, or if the draft holds fewer attachments than this server \
-            added to it.
-
-            Returns a receipt of what was read: the sender, every recipient list including bcc, the subject, \
-            the count of attachments (Mail does not give their names), the first \(Configuration.receiptBodyWidth) characters of the body and the first \
-            \(Configuration.receiptAddressCount) addresses of each list.
-
-            Refuses a call whose expected_name differs from the recipients Mail holds, naming both, and a call \
-            without confirm=true, which states that the person has seen the recipients, the subject and the \
-            body and agreed to send them. Nothing is sent in either case.
-            """,
+        description: "Sends one outgoing message from Mail to its recipients.",
         inputSchema: object(
             properties: [
                 "id": integer(outgoingIDHelp, range: Configuration.outgoingIdentifierRange),
-                "expected_name": string(
-                    """
-                    The recipients of the message as Mail holds them, in the order to, cc, bcc, separated by \
-                    ", ": a recipient's name where Mail holds one, otherwise the address (for example \
-                    "Ana Example, ben@example.com"). mail_get_outgoing_message and the tools that create an outgoing \
-                    message show them in this form on their "recipients" line. It is compared with what Mail holds \
-                    ignoring letter case and surrounding spaces, and Mail is read again just before the send.
-                    """),
-                "confirm": boolean("Must be true. Without it nothing is sent."),
+                "expected_name": string("The recipients of the message as Mail holds them, to, cc, then bcc."),
+                "confirm": boolean("True when the person agreed to send this message."),
             ], required: ["id", "expected_name", "confirm"]),
         annotations: .init(
             readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true),
@@ -274,14 +170,9 @@ extension ToolCatalog {
     static let check = Tool(
         name: checkName,
         title: "Check for new mail",
-        description: """
-            Asks Mail to check for new mail, in one account or in all of them. Mail does it in \
-            the background and the call does not wait for it.
-
-            Returns a line saying the check was triggered.
-            """,
+        description: "Asks Mail to check for new mail in one account or in all of them.",
         inputSchema: object(properties: [
-            "account": string("Only this account, exactly as mail_list_accounts names it.")
+            "account": string("The account to check.")
         ]),
         annotations: writes(idempotent: true, openWorld: true), effect: .update, on: "account",
         unconfirmedBecause: "It only asks Mail to fetch the mail it would fetch by itself and changes nothing the person made or can lose.")
@@ -289,14 +180,9 @@ extension ToolCatalog {
     static let synchronize = Tool(
         name: synchronizeName,
         title: "Synchronize an account",
-        description: """
-            Asks Mail to synchronize one IMAP account with its server. Mail does it in the \
-            background and the call does not wait for it.
-
-            Returns a line saying the synchronization was triggered.
-            """,
+        description: "Asks Mail to synchronize one IMAP account with its server.",
         inputSchema: object(
-            properties: ["account": string("The account, exactly as mail_list_accounts names it.")],
+            properties: ["account": string("The account to synchronize.")],
             required: ["account"]),
         annotations: writes(idempotent: true, openWorld: true), effect: .update, on: "account",
         unconfirmedBecause: "It only asks Mail to bring an account and its server in line, the way Mail does by itself, and deletes nothing.")
@@ -304,28 +190,18 @@ extension ToolCatalog {
     static let importMailbox = Tool(
         name: importName,
         title: "Import a Mail mailbox",
-        description: """
-            Imports a mailbox exported by Mail, or a folder of them, with Mail's import \
-            command. The path must be inside the Desktop, Documents, Downloads or Code folder of the home folder. Importing twice imports twice.
-
-            Returns a line saying the import was started.
-            """,
+        description: "Imports a mailbox exported by Mail, or a folder of them.",
         inputSchema: object(
-            properties: ["path": string("Absolute path, or one starting with ~/, of the mailbox or the folder of mailboxes, inside the Desktop, Documents, Downloads or Code folder of the home folder.")],
+            properties: ["path": string("Path of the mailbox or of the folder of mailboxes.")],
             required: ["path"]),
         annotations: writes(), effect: .create, on: "mailbox")
 
     static let mailto = Tool(
         name: mailtoName,
         title: "Open a mailto URL in Mail",
-        description: """
-            Opens a mailto URL in Mail, which shows a new message window filled in from it. \
-            It changes what is on the person's screen; nothing is sent.
-
-            Returns a line saying the URL was opened.
-            """,
+        description: "Opens a mailto URL in Mail as a new message window.",
         inputSchema: object(
-            properties: ["url": string("A URL starting with mailto:, for example mailto:user@example.com?subject=Hello.")],
+            properties: ["url": string("A URL starting with mailto:.")],
             required: ["url"]),
         annotations: writes(), effect: .create, on: "outgoing message")
 }

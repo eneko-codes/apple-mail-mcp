@@ -102,6 +102,9 @@ public struct MailTools: ToolHandler {
         }
         let taken = (tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:]).keys.sorted()
         if let stray = (parameters.arguments ?? [:]).keys.sorted().first(where: { !taken.contains($0) }) {
+            if let instead = ToolCatalog.redirectedArguments[tool.name]?[stray] {
+                throw ToolError.argumentMoved(name: stray, tool: tool.name, instead: instead)
+            }
             throw ToolError.unknownArgument(name: stray, tool: tool.name, taken: taken)
         }
 
@@ -140,7 +143,9 @@ public struct MailTools: ToolHandler {
         case ToolCatalog.updateAccountName: return try await updateAccount(arguments)
         case ToolCatalog.listSMTPServersName: return try await listSMTPServers(arguments)
         case ToolCatalog.createMailboxName: return try await createMailbox(arguments)
-        case ToolCatalog.updateMailboxName: return try await updateMailbox(arguments)
+        case ToolCatalog.renameMailboxName: return try await renameMailbox(arguments)
+        case ToolCatalog.renameAccountName: return try await renameAccount(arguments)
+        case ToolCatalog.junkName: return try await junk(arguments)
         case ToolCatalog.deleteMailboxName: return try await deleteMailbox(arguments)
         case ToolCatalog.updateMessageName: return try await updateMessage(arguments)
         case ToolCatalog.getMessageSourceName: return try await getMessageSource(arguments)

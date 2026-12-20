@@ -121,7 +121,7 @@ extension MailTools {
             defaultLimit: Configuration.searchLimit, limits: Configuration.searchLimitRange)
         concerning([Self.mailboxObject(account: account, name: mailbox)])
 
-        var scope = ["in \(ToolStandard.echo(mailbox))", "account \(ToolStandard.echo(account))"]
+        var scope = ["in \(ToolStandard.echo(mailbox)) without its sub-mailboxes", "account \(ToolStandard.echo(account))"]
         if let subject { scope.append("subject '\(ToolStandard.echo(subject))'") }
         if let sender { scope.append("sender '\(ToolStandard.echo(sender))'") }
         if let from { scope.append("from \(format.stamp(from))") }
@@ -259,13 +259,12 @@ extension MailTools {
         let account = try arguments.requiredString("to_account")
         let mailbox = try arguments.requiredString("to_mailbox")
         let destination = PropertyValue.mailbox(account: account, name: mailbox)
-        let confirmed = try arguments.bool("confirm")
-        if !confirmed, Self.namesADiscardingMailbox(destination) {
-            throw ToolError.confirmationRequired(tool: ToolCatalog.moveName)
+        if Self.namesADiscardingMailbox(destination) {
+            throw ToolError.discardingDestination(mailbox: Names.mailbox(account: account, name: mailbox))
         }
         let present = try await presentMessages(batch)
-        if !confirmed, try await namesTheTrashOrJunkOfMail(destination) {
-            throw ToolError.confirmationRequired(tool: ToolCatalog.moveName)
+        if try await namesTheTrashOrJunkOfMail(destination) {
+            throw ToolError.discardingDestination(mailbox: Names.mailbox(account: account, name: mailbox))
         }
         let outcome = try await running(
             { try await store.moveMessages(batch.map(\.id), toAccount: account, toMailbox: mailbox) }, batch: batch,
@@ -410,7 +409,8 @@ extension MailTools {
                 done: "changing outgoing message \(id) (its text, subject and recipients were changed; nothing was sent)",
                 detail: (error as? ToolError)?.message ?? error.localizedDescription)
         }
-        return try await outgoingResult(message, heading: "Changed. Nothing was sent.\(extra)", notices: arguments.notices)
+        let plain = update.content == nil ? "" : " Mail keeps the content as plain text, so a reply's quoted text loses its formatting."
+        return try await outgoingResult(message, heading: "Changed. Nothing was sent.\(plain)\(extra)", notices: arguments.notices)
     }
 
     func compose(_ arguments: Arguments, command: ComposeCommand?) async throws -> ToolReply {

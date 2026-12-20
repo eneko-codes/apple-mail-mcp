@@ -188,7 +188,7 @@ struct EventMailStoreTests {
         #expect(second.rows.map(\.id.messageID) == [10])
     }
 
-    @Test("A row of a search costs the number of events the instructions and the description state")
+    @Test("A row of a search costs the number of events the README states")
     func eventsPerRow() async throws {
         let connection = FakeMailConnection()
         let query = MessageQuery(account: "Personal", mailbox: "INBOX")
@@ -196,7 +196,6 @@ struct EventMailStoreTests {
         _ = try await Invented.store(connection).search(query, offset: 0, limit: 1, timeLimit: .seconds(5))
         let lookup = try #require(connection.events.firstIndex { connection.key($0).hasPrefix("count") }) + 1
         #expect(connection.events.count == lookup + Configuration.eventsPerSearchRow)
-        #expect(ToolCatalog.search.description?.contains("costs Mail \(Configuration.eventsPerSearchRow) Apple events") == true)
     }
 
     @Test("Text typed into a search is the constant of one comparison, whatever it holds", arguments: MessageTextTests.hostile)

@@ -25,9 +25,10 @@ struct NamesTests {
     func namesAreRequired() {
         let singular: Set = [
             ToolCatalog.sendName, ToolCatalog.deleteMailboxName, ToolCatalog.deleteRuleName,
-            ToolCatalog.deleteRuleConditionName, ToolCatalog.deleteSignatureName,
+            ToolCatalog.deleteRuleConditionName, ToolCatalog.deleteSignatureName, ToolCatalog.renameMailboxName,
+            ToolCatalog.renameAccountName,
         ]
-        let plural: Set = [ToolCatalog.moveName, ToolCatalog.deleteName]
+        let plural: Set = [ToolCatalog.moveName, ToolCatalog.deleteName, ToolCatalog.junkName]
         for tool in ToolCatalog.all() {
             #expect(required(tool).contains("expected_name") == singular.contains(tool.name), "\(tool.name)")
             #expect(required(tool).contains("expected_names") == plural.contains(tool.name), "\(tool.name)")
@@ -41,7 +42,7 @@ struct NamesTests {
         let conditional = ToolCatalog.all().filter { $0.unconfirmedBecause != nil }.map(\.name)
         #expect(
             Set(conditional) == [
-                ToolCatalog.updateApplicationName, ToolCatalog.updateAccountName, ToolCatalog.moveName, ToolCatalog.updateMessageName,
+                ToolCatalog.updateApplicationName, ToolCatalog.updateAccountName,
                 ToolCatalog.createRuleName, ToolCatalog.updateRuleName, ToolCatalog.checkName, ToolCatalog.synchronizeName,
             ])
         for tool in ToolCatalog.all() where conditional.contains(tool.name) && !tool.name.contains("check") && !tool.name.contains("synchronize") {
@@ -70,9 +71,16 @@ struct NamesTests {
             tool: ToolCatalog.deleteName, arguments: ["ids": [first], "expected_names": ["Other"], "confirm": true],
             failure: "ToolError.namesMismatch", present: "Invoice for July"),
         Refusal(
-            tool: ToolCatalog.updateMessageName,
-            arguments: ["ids": [first], "expected_names": ["Other"], "junk_mail_status": true, "confirm": true],
+            tool: ToolCatalog.junkName, arguments: ["ids": [first], "expected_names": ["Other"], "confirm": true],
             failure: "ToolError.namesMismatch", present: "Invoice for July"),
+        Refusal(
+            tool: ToolCatalog.renameMailboxName,
+            arguments: ["account": "Personal", "mailbox": "INBOX", "expected_name": "Other", "name": "Main"],
+            failure: "ToolError.nameMismatch", present: "INBOX"),
+        Refusal(
+            tool: ToolCatalog.renameAccountName,
+            arguments: ["account": "Personal", "expected_name": "Other", "name": "Home"],
+            failure: "ToolError.nameMismatch", present: "Personal"),
         Refusal(
             tool: ToolCatalog.sendName, arguments: ["id": 9001, "expected_name": "Other", "confirm": true],
             failure: "ToolError.nameMismatch", present: "friend@example.invalid"),
@@ -177,35 +185,26 @@ struct NamesTests {
     @Test("Marking messages as Junk moves them, so it needs their subjects and confirm=true, and marking them read needs neither")
     func junkNeedsNamesAndConfirmation() async {
         let store = stocked()
-        let noNames = await call(ToolCatalog.updateMessageName, ["ids": [Self.first], "junk_mail_status": true, "confirm": true], store: store)
-        #expect(noNames.failure == "ToolError.junkNeedsNames")
+        let noNames = await call(ToolCatalog.junkName, ["ids": [Self.first], "confirm": true], store: store)
+        #expect(noNames.isError && noNames.text.contains("expected_names"))
         let noConfirm = await call(
-            ToolCatalog.updateMessageName, ["ids": [Self.first], "expected_names": ["Invoice for July"], "junk_mail_status": true],
-            store: store)
+            ToolCatalog.junkName, ["ids": [Self.first], "expected_names": ["Invoice for July"]], store: store)
         #expect(noConfirm.failure == "ToolError.confirmationRequired")
         #expect(store.written.isEmpty)
-        let notJunk = await call(
-            ToolCatalog.updateMessageName, ["ids": [Self.first], "junk_mail_status": false, "read_status": false], store: store)
-        #expect(!notJunk.isError && notJunk.text.contains("Invoice for July — billing@fictitious.invalid, 03 Aug 2026, 09:15"))
-        #expect(notJunk.text.contains("Set: junk mail status = no, read status = no."))
+        let junked = await call(
+            ToolCatalog.junkName, ["ids": [Self.first], "expected_names": ["Invoice for July"], "confirm": true], store: store)
+        #expect(!junked.isError && junked.text.contains("Set: junk mail status = yes."))
+        #expect(junked.text.contains("run mail_search again"))
+        let read = await call(ToolCatalog.updateMessageName, ["ids": [Self.second], "read_status": false], store: store)
+        #expect(!read.isError && read.text.contains("Set: read status = no."))
         let checked = await call(
             ToolCatalog.updateMessageName,
             ["ids": [Self.first], "expected_names": ["Wrong"], "read_status": true], store: store)
         #expect(checked.failure == "ToolError.namesMismatch")
     }
 
-    @Test("Moving to a mailbox that discards, by its name or by the names Mail gives its own, needs confirm=true, and any other does not")
-    func discardingDestinations() async {
-        for destination in ["Trash", "Junk", "Deleted Messages", "Papelera", "Corbeille Locale", "rebut local"] {
-            let store = stocked()
-            let arguments: [String: Value] = [
-                "ids": [Self.first], "expected_names": ["Invoice for July"], "to_account": "Personal", "to_mailbox": .string(destination),
-            ]
-            let refused = await call(ToolCatalog.moveName, arguments, store: store)
-            #expect(refused.failure == "ToolError.confirmationRequired" && store.moved.isEmpty, "\(destination)")
-            let confirmed = await call(ToolCatalog.moveName, arguments.merging(["confirm": true]) { $1 }, store: store)
-            #expect(!confirmed.isError && store.moved.count == 1, "\(destination)")
-        }
+    @Test("Moving to an ordinary mailbox needs no confirmation and keeps the message")
+    func ordinaryDestination() async {
         let store = stocked()
         let ordinary = await call(
             ToolCatalog.moveName,

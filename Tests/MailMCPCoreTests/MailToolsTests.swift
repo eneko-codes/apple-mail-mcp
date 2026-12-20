@@ -74,8 +74,8 @@ struct MailToolsTests {
         ]
         let destructive: Set = [
             ToolCatalog.deleteName, ToolCatalog.sendName, ToolCatalog.deleteMailboxName, ToolCatalog.deleteRuleName,
-            ToolCatalog.deleteRuleConditionName, ToolCatalog.deleteSignatureName,
-            ToolCatalog.moveName, ToolCatalog.updateMessageName, ToolCatalog.updateAccountName, ToolCatalog.createRuleName,
+            ToolCatalog.deleteRuleConditionName, ToolCatalog.deleteSignatureName, ToolCatalog.junkName,
+            ToolCatalog.updateAccountName, ToolCatalog.createRuleName,
             ToolCatalog.updateRuleName,
         ]
         for tool in ToolCatalog.all() {
@@ -245,7 +245,7 @@ struct MailToolsTests {
         #expect(needs.isError && needs.text == "Missing required argument 'account'.")
         let result = await call(ToolCatalog.searchName, ["account": "Personal", "mailbox": "INBOX"])
         #expect(!result.isError)
-        #expect(result.text.contains("2 messages · in INBOX · account Personal"))
+        #expect(result.text.contains("2 messages · in INBOX without its sub-mailboxes · account Personal"))
         #expect(result.text.contains("Newest first"))
         let lunch = result.text.range(of: "Lunch on Friday?")!.lowerBound
         let invoice = result.text.range(of: "Invoice for July")!.lowerBound

@@ -129,8 +129,13 @@ public struct Format: Sendable {
         rows: [MessageSummary], total: Int, stopped: Bool = false, ordered: String = "Newest first",
         describing scope: String
     ) -> String {
-        guard total > 0 else { return "No messages match \(scope)." }
-        var lines = ["\(Self.plural(total, "message")) · \(scope)", "\(ordered); • marks unread."]
+        guard total > 0 else {
+            return "No messages match \(scope). Only subject, sender, date received and read status are searched, not bodies."
+        }
+        var lines = [
+            "\(Self.plural(total, "message")) · \(scope)",
+            "\(ordered); • marks unread; times in \(calendar.timeZone.identifier).",
+        ]
         guard !rows.isEmpty else {
             return lines.joined(separator: "\n") + "\n\n  " + (stopped ? "(no row was read)" : Self.nothingAtThisOffset)
         }
@@ -346,6 +351,7 @@ public struct Format: Sendable {
         text += Self.block([
             ("id", message.id.encoded),
             ("mailbox", "\(Self.oneLine(message.account)) / \(Self.oneLine(message.mailbox))"),
+            ("times", "in \(calendar.timeZone.identifier)"),
             ("sent", stamp(message.dateSent)),
             ("received", stamp(message.dateReceived)),
             ("read", message.isRead ? "yes" : "no"),
@@ -358,8 +364,9 @@ public struct Format: Sendable {
                 state["was forwarded"] == .boolean(true) ? "forwarded" : nil,
                 state["was redirected"] == .boolean(true) ? "redirected" : nil,
             ].compactMap { $0 }.joined(separator: ", ")),
-            ("attachments", attachmentCount > 0 ? "\(attachmentCount)" : nil),
+            ("attachments", attachmentCount > 0 ? "\(attachmentCount); \(ToolCatalog.listAttachmentsName) lists them and \(ToolCatalog.saveAttachmentName) saves one" : nil),
             ("not read", Self.refusals(message.unreadable, state.unreadProperties.map { ($0.name, $0.number) })),
+            ("body", "plain text: images, buttons and QR codes appear as placeholders"),
             ("text", "\(whole.count) characters of subject, headers and body"),
         ])
         text += "\n\n" + window.text

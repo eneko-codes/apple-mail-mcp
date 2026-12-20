@@ -237,6 +237,8 @@ public enum Properties {
 
     public static let everyAccountProperty = accountCommon + imapAccount + popAccount
 
+    public static let accountSettings = everyAccountProperty.filter { $0.name != "name" }
+
     public static let smtpServer: [PropertySpec] = [
         .init("name", "pnam", .text, writable: false),
         .init("account type", "atyp", .choice(.accountType), writable: false),
@@ -262,6 +264,8 @@ public enum Properties {
         .init("junk mail status", "isjk", .boolean),
         .init("background color", "mcol", .choice(.highlightColor)),
     ]
+
+    public static let messageSettings = messageState.filter { $0.name != "junk mail status" }
 
     public static let messageFacts: [PropertySpec] = [
         .init("mailbox", "mbxp", .mailbox, writable: false),

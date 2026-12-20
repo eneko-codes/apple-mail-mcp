@@ -945,10 +945,9 @@ struct BoundsTests {
         }
     }
 
-    @Test("The instructions and every tool description are within the longest a client keeps")
+    @Test("Every tool description is within the longest a client keeps")
     func textsAreWithinTheLimit() {
-        #expect(ToolStandard.overlongTexts(instructions: MailMCPServer.instructions, catalog: ToolCatalog.all()).isEmpty)
-        #expect(!MailMCPServer.instructions.isEmpty)
+        #expect(ToolStandard.overlongDescriptions(ToolCatalog.all()).isEmpty)
     }
 
     private func properties(of tool: Tool) -> [String: [String: Value]] {
@@ -969,11 +968,6 @@ struct BoundsTests {
         #expect(offset["minimum"]?.intValue == Configuration.offsetRange.lowerBound)
         #expect(offset["maximum"]?.intValue == Configuration.offsetRange.upperBound)
         #expect(offset["default"]?.intValue == 0)
-        if listing.tool == ToolCatalog.listOutgoingName || listing.tool == ToolCatalog.listSelectedName {
-            #expect(tool.description?.contains("Returns \(listing.defaultLimit) \(listing.tool == ToolCatalog.listSelectedName ? "messages" : "rows") to a page") == true)
-        } else {
-            #expect(tool.description?.contains("Returns \(listing.defaultLimit) \(listing.things == "messages" ? "messages" : "rows") to a page") == true)
-        }
     }
 
     @Test("The window's schema states the range and default the code enforces")
@@ -987,37 +981,19 @@ struct BoundsTests {
             let offset = try #require(properties(of: tool)["character_offset"])
             #expect(offset["minimum"]?.intValue == 0 && offset["default"]?.intValue == 0)
             #expect(offset["maximum"]?.intValue == Configuration.characterOffsetRange.upperBound)
-            #expect(tool.description?.contains("in a window of \(Configuration.defaultMaxCharacters) characters") == true)
         }
         #expect(Configuration.defaultMaxCharacters == ToolStandard.usualPage)
     }
 
-    @Test("The descriptions, the instructions and mail_status state the sizes and times the code enforces")
+    @Test("The schemas state the batch sizes the code enforces, and mail_status the sizes and times")
     func textsStateTheConstants() async {
-        let search = ToolCatalog.search.description ?? ""
         let readSeconds = Configuration.readTimeLimit.components.seconds
         let callSeconds = Configuration.callTimeLimit.components.seconds
-        #expect(search.contains("stops reading after \(readSeconds) seconds"))
-        #expect(search.contains("sender is cut to \(Configuration.senderWidth) characters"))
-        #expect(search.contains("subject to \(Configuration.subjectWidth)"))
-
-        let instructions = MailMCPServer.instructions
-        #expect(instructions.contains("windows of \(Configuration.defaultMaxCharacters) characters"))
-        #expect(instructions.contains("after \(callSeconds) seconds"))
-        #expect(ToolCatalog.accounts.description?.contains("Returns \(Configuration.accountLimit) rows to a page") == true)
-        #expect(ToolCatalog.mailboxes.description?.contains("Returns \(Configuration.mailboxLimit) rows to a page") == true)
-        #expect(search.contains("Returns \(Configuration.searchLimit) messages to a page"))
-        #expect(ToolCatalog.move.description?.contains("the first \(Configuration.receiptNames)") == true)
-
-        for name in [ToolCatalog.moveName, ToolCatalog.duplicateName, ToolCatalog.deleteName] {
-            let tool = ToolCatalog.all().first { $0.name == name }
-            #expect(tool?.description?.contains("at most \(Configuration.messageBatchLimit) ids") == true, "\(name)")
+        for name in [ToolCatalog.moveName, ToolCatalog.duplicateName, ToolCatalog.deleteName, ToolCatalog.junkName] {
+            let tool = ToolCatalog.all().first { $0.name == name }!
+            #expect(properties(of: tool)["ids"]?["maxItems"]?.intValue == Configuration.messageBatchLimit, "\(name)")
         }
-
-        let send = ToolCatalog.send.description ?? ""
-        #expect(send.contains("first \(Configuration.receiptBodyWidth) characters"))
-        #expect(send.contains("first \(Configuration.receiptAddressCount) addresses"))
-        #expect(send.contains("after \(callSeconds) seconds"))
+        #expect(properties(of: ToolCatalog.createOutgoing)["attachments"]?["maxItems"]?.intValue == Configuration.attachmentsPerCall)
 
         let status = await call(ToolCatalog.statusName).text
         #expect(status.contains("reads rows for up to \(readSeconds) seconds"))
