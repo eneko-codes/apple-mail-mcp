@@ -37,7 +37,7 @@ Mail ships no framework an external process can use (MailKit only builds extensi
 
 ## Files
 
-Mail saves an attachment under a unique hidden temporary name in Downloads; `AccessFolders.settle` checks that a regular file landed, then moves it to the attachment's name made safe (no `/`, `:` or control character, no leading dot, at most `Configuration.fileNameBytes` bytes), taking the next number when the name is taken. The name comes from a received message and is never trusted. A path handed to Mail (an attachment to compose, a mailbox to import) must be inside Desktop, Documents, Downloads or `~/Code`, with links and `..` resolved, because Mail uses only a path whose access this server holds; the entitlements grant exactly those folders, and any other path is refused before an event is sent.
+Mail saves an attachment under a unique hidden temporary name in Downloads; `AccessFolders.settle` checks that a regular file landed, then moves it to the attachment's name made safe (no `/`, `:` or control character, no leading dot, at most `Configuration.fileNameBytes` bytes), taking the next number when the name is taken. The name comes from a received message and is never trusted. A path handed to Mail (an attachment to compose, a mailbox to import) must be inside Desktop, Documents, Downloads or `~/Code`, with links and `..` resolved, because Mail uses only a path whose access this server holds; the entitlements grant exactly those folders, and any other path is refused before an event is sent. `AccessFolders.existing` first follows Finder aliases (`FinderAlias.swift`), hands Mail the original, and counts an original outside those folders as unreadable.
 
 ## Changes
 

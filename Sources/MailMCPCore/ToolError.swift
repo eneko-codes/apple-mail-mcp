@@ -62,6 +62,7 @@ public enum ToolError: Error, Equatable {
     case notListed(what: String, listedBy: String)
     case stoppedAfter(done: String, detail: String)
     case alreadyExists(what: String, name: String)
+    case aliasNotFollowed(FinderAlias.Problem)
 
     public var message: String {
         switch self {
@@ -429,6 +430,9 @@ public enum ToolError: Error, Equatable {
                 seconds: it kept reading another value than the one set. Nothing is claimed about its state. \
                 Read the object again later to see what Mail holds.
                 """
+
+        case .aliasNotFollowed(let problem):
+            return problem.localizedDescription
 
         case .storeFailure(let detail):
             return "Mail returned an error: \(Self.clipped(detail, to: Configuration.failureDetailWidth))"

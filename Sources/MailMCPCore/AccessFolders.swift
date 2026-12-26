@@ -20,8 +20,20 @@ public struct AccessFolders: Sendable {
         return readable.contains { file.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
     }
 
+    private func followed(_ path: String) throws -> String {
+        let roots = readable.map { $0.resolvingSymlinksInPath().path }
+        do {
+            return try FinderAlias.following(path) { original in
+                let file = URL(fileURLWithPath: original).resolvingSymlinksInPath().path
+                return FinderAlias.processCanRead(original) && roots.contains { file == $0 || file.hasPrefix($0 + "/") }
+            }
+        } catch let problem as FinderAlias.Problem {
+            throw ToolError.aliasNotFollowed(problem)
+        }
+    }
+
     func existing(_ raw: String, directories: Bool) throws -> String {
-        let path = UserHome.expandingTilde(in: raw)
+        let path = try followed(UserHome.expandingTilde(in: raw))
         guard path.hasPrefix("/"), isInside(path) else { throw ToolError.fileOutsideAllowedFolders(raw, folders: readable.map(\.lastPathComponent)) }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
