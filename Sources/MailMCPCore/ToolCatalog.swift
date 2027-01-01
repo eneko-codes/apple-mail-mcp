@@ -53,6 +53,7 @@ public enum ToolCatalog {
 
     public static func all() -> [Tool] {
         [
+            ChosenFolders.tool(prefix: "mail"),
             status, getApplication, updateApplication, accounts, getAccount, updateAccount, renameAccount,
             listSMTPServers, mailboxes, createMailbox, renameMailbox, deleteMailbox, search, get,
             getMessageSource, updateMessage, listAttachments, saveAttachment, listSelected, move, duplicate, delete, junk,
@@ -155,7 +156,7 @@ public enum ToolCatalog {
     static let status = Tool(
         name: statusName,
         title: "Mail availability and permission",
-        description: "Reports whether Mail is running and whether this server may control it.",
+        description: "Reports whether Mail is running, whether this server may control it, and the chosen folders.",
         inputSchema: object(properties: [:]),
         annotations: readOnly, effect: .read, on: "application")
 

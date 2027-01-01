@@ -55,7 +55,8 @@ public enum ToolError: Error, Equatable {
     case attachmentNotSaved
     case attachmentNotMoved(reason: String)
     case draftChanged
-    case fileOutsideAllowedFolders(String, folders: [String])
+    case outsideChosenFolders(String)
+    case noFolderChosen
     case attachmentMissing(String)
     case attachmentIsFolder(String)
     case notForAccountType(property: String, type: String)
@@ -300,13 +301,13 @@ public enum ToolError: Error, Equatable {
 
         case .attachmentNotSaved:
             return """
-                Mail answered the save command but no file appeared in the Downloads folder. \
-                Nothing was overwritten. Look in Downloads before trying again.
+                Mail answered the save command but no file appeared in the chosen folder. \
+                Nothing was overwritten. Look in the folder before trying again.
                 """
 
         case .attachmentNotMoved(let reason):
             return """
-                Mail saved the attachment under a temporary name in the Downloads folder, but it could not be given \
+                Mail saved the attachment under a temporary name in the chosen folder, but it could not be given \
                 its own name: \(Self.clipped(reason, to: Configuration.failureDetailWidth)) The temporary file was \
                 removed, nothing was saved and nothing was overwritten.
                 """
@@ -318,14 +319,11 @@ public enum ToolError: Error, Equatable {
                 Read it again with mail_get_outgoing_message, show the person what it holds now, and call mail_send again.
                 """
 
-        case .fileOutsideAllowedFolders(let path, let folders):
-            return """
-                '\(ToolStandard.echo(path))' is not inside one of the folders this server may pass to Mail \
-                (\(folders.joined(separator: ", ")) of the home folder); a folder itself does not count.
+        case .outsideChosenFolders(let refusal):
+            return refusal + " Nothing was asked of Mail."
 
-                Only a file or folder inside one of them is taken. Another server can write one there, \
-                or the person can move it there.
-                """
+        case .noFolderChosen:
+            return ChosenFolders.noneChosen(prefix: "mail")
 
         case .attachmentMissing(let path):
             return "'\(ToolStandard.echo(path))' does not exist. Nothing was created."

@@ -26,17 +26,17 @@ public struct MailTools: ToolHandler {
     private let calendar: Calendar
     let format: Format
     private let timeout: Duration
-    let access: AccessFolders
+    let files: MailFiles
 
     public init(
         store: any MailStore, calendar: Calendar = .current,
-        timeout: Duration = Configuration.callTimeLimit, access: AccessFolders = AccessFolders()
+        timeout: Duration = Configuration.callTimeLimit, folders: ChosenFolders = .shared
     ) {
         self.store = store
         self.calendar = calendar
         self.format = Format(calendar: calendar)
         self.timeout = timeout
-        self.access = access
+        self.files = MailFiles(folders: folders)
     }
 
     func concerning(_ objects: [TouchedObject]) {
@@ -111,7 +111,7 @@ public struct MailTools: ToolHandler {
         if taken.contains("confirm") { _ = try arguments.bool("confirm") }
 
         if tool.name == ToolCatalog.statusName {
-            return ToolReply(format.status(store.availability(), binaryPath: Self.binaryPath), objects: [])
+            return ToolReply(format.status(store.availability(), binaryPath: Self.binaryPath, folders: files.folders), objects: [])
         }
 
         let state = store.availability()
