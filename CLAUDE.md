@@ -42,6 +42,6 @@ Mail saves an attachment under a unique hidden temporary name in the folder the 
 ## Changes
 
 - Three files carry the version and must agree: `extension/manifest.json`, `MailMCPServer.version` in `Server.swift` and `CFBundleShortVersionString` in `Resources/Info.plist`. `ReleaseTests` checks it.
-- The manifest's tool list and the README's tool table quote each tool's description, and `ReleaseTests` checks both.
+- The manifest's tool list and the README's tool table quote each tool's description: `ReleaseTests` checks the table and `scripts/check-tools.sh` the list.
 - Sizes, ranges and times are constants in `Configuration`; schemas and `mail_status` quote them by interpolation. `BoundsTests` holds every bound and notice, and `ArgumentOrderTests` spoils each argument of each tool in turn and fails if Mail was asked anything before the refusal: a new tool gets an entry in its table of valid arguments.
 - `RuleSafety.swift` holds the rule logic: it asks for what it can tell from the arguments before any Apple event, and only then reads the rule and Mail's own Trash and Junk names. `ConfirmationTests` runs each case with valid arguments.

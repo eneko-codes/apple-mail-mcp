@@ -34,15 +34,6 @@ struct ReleaseTests {
         #expect(plist["CFBundleShortVersionString"] as? String == MailMCPServer.version)
     }
 
-    @Test("The manifest lists exactly the tools the server offers, each with its description")
-    func manifestListsEveryTool() throws {
-        let listed = try #require(try manifest()["tools"] as? [[String: Any]])
-        #expect(listed.compactMap { $0["name"] as? String } == ToolCatalog.all().map(\.name))
-        for (entry, tool) in zip(listed, ToolCatalog.all()) {
-            #expect(entry["description"] as? String == tool.description, "\(tool.name)")
-        }
-    }
-
     @Test("The README's tool table quotes the description of every tool")
     func readmeQuotesTheDescriptions() throws {
         let readme = try text("README.md")

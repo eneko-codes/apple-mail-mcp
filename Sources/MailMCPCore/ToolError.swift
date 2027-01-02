@@ -381,8 +381,10 @@ public enum ToolError: Error, Equatable {
         case .emptyIdentifier(let what):
             return """
                 Mail returned no \(what) where one must exist, so the answer was refused instead of being shown \
-                with an empty value. Nothing was changed by this call. Mail may be busy or the object may have \
-                gone: try again, or look with the list tools.
+                with an empty value. A read changes \
+                nothing; if this followed a change, the change may have been made, so read the object again \
+                before repeating it. Mail may be busy or the object may have gone: look with \
+                the list tools.
                 """
 
         case .readFailed(let property, let number, let detail):
@@ -398,7 +400,9 @@ public enum ToolError: Error, Equatable {
         case .unexpectedReply(let property, let found):
             return """
                 Mail answered '\(ToolStandard.echo(property))' with \(ToolStandard.echo(found)) where another type was expected, so \
-                the answer was refused instead of being guessed at. Nothing was changed by this call.
+                the answer was refused instead of being guessed at. A read changes \
+                nothing; if this followed a change, the change may have been made, so read the object again \
+                before repeating it.
                 """
 
         case .attachmentsMissing(let expected, let found):
@@ -525,7 +529,7 @@ public enum ToolError: Error, Equatable {
                 Automation permission for Mail has not been granted yet.
 
                 macOS raises the dialog the first time this server sends an Apple event.
-                Restart Claude Desktop, call a Mail tool, and approve
+                Call a Mail tool and approve
                 "apple-mail-mcp wants to control Mail".
                 """
 

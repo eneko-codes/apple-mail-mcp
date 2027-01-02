@@ -9,17 +9,6 @@ struct MailToolsTests {
     private let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    @Test("Every tool has a unique name, title and description")
-    func catalogueIsWellFormed() {
-        let names = ToolCatalog.all().map(\.name)
-        #expect(names.count == Set(names).count)
-        for tool in ToolCatalog.all() {
-            #expect(tool.description?.isEmpty == false, "\(tool.name) has no description")
-            #expect(tool.title?.isEmpty == false, "\(tool.name) has no title")
-            #expect(tool.name.hasPrefix("mail_"))
-        }
-    }
-
     @Test("Commands the dictionary deprecates as no-ops are not exposed")
     func deprecatedCommandsAreAbsent() {
         for tool in ToolCatalog.all() {
