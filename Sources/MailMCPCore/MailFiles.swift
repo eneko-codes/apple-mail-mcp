@@ -10,8 +10,18 @@ public struct MailFiles: Sendable {
         return folder
     }
 
+    private func followed(_ path: String) throws -> String {
+        do {
+            return try FinderAlias.following(path) { original in
+                FinderAlias.processCanRead(original) && folders.contains(URL(fileURLWithPath: original).resolvingSymlinksInPath().path)
+            }
+        } catch let problem as FinderAlias.Problem {
+            throw ToolError.aliasNotFollowed(problem)
+        }
+    }
+
     func existing(_ raw: String, directories: Bool) throws -> String {
-        let path = UserHome.expandingTilde(in: raw)
+        let path = try followed(UserHome.expandingTilde(in: raw))
         guard path.hasPrefix("/") else { throw ToolError.notAbsolutePath(raw) }
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         guard folders.contains(resolved) else {

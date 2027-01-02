@@ -62,36 +62,41 @@ public struct MailTools: ToolHandler {
     public func handle(_ parameters: ToolCall) async -> ToolOutput {
         let started = ContinuousClock.now
         let subject = Subject()
+        let trail = FinderAlias.Trail()
         let outcome = await Self.$subject.withValue(subject) {
-            await Deadline.run(within: timeout) {
-                do {
-                    return Result<ToolReply, any Error>.success(try await run(parameters))
-                } catch {
-                    return .failure(error)
+            await FinderAlias.$trail.withValue(trail) {
+                await ToolStandard.$noticesAddedLater.withValue({ trail.notices }) {
+                    await Deadline.run(within: timeout) {
+                        do {
+                            return Result<ToolReply, any Error>.success(try await run(parameters))
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
                 }
             }
         }
         switch outcome {
         case .success(let reply)?:
-            return ToolOutput(text: reply.text, objects: reply.objects, count: reply.count)
+            return ToolOutput(text: ToolStandard.withNotices(trail.notices, reply.text), objects: reply.objects, count: reply.count)
         case .failure(let error)?:
-            return failure(error, tool: parameters.name, since: started, objects: subject.objects)
+            return failure(error, tool: parameters.name, since: started, objects: subject.objects, notices: trail.notices)
         case nil:
             let readOnly =
                 ToolCatalog.all().first { $0.name == parameters.name }?.annotations.readOnlyHint ?? true
             return failure(
                 ToolError.timedOut(
                     tool: parameters.name, readOnly: readOnly, seconds: Int(timeout.components.seconds)),
-                tool: parameters.name, since: started, objects: subject.objects)
+                tool: parameters.name, since: started, objects: subject.objects, notices: trail.notices)
         }
     }
 
     private func failure(
-        _ error: any Error, tool: String, since started: ContinuousClock.Instant, objects: [TouchedObject]
+        _ error: any Error, tool: String, since started: ContinuousClock.Instant, objects: [TouchedObject], notices: [String]
     ) -> ToolOutput {
         Diagnostics.toolFailed(tool, error: error, since: started)
         let known = error as? ToolError ?? .storeFailure(error.localizedDescription)
-        return ToolOutput(failure: Diagnostics.kind(of: known), text: known.message, objects: objects)
+        return ToolOutput(failure: Diagnostics.kind(of: known), text: ToolStandard.withNotices(notices, known.message), objects: objects)
     }
 
     private func run(_ parameters: ToolCall) async throws -> ToolReply {
