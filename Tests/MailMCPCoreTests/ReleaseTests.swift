@@ -82,36 +82,28 @@ struct ReleaseTests {
         #expect(script.contains("NAME=\"\(MailMCPServer.name)\""))
     }
 
-    @Test("The entitlements are the App Sandbox, Apple events to Mail, Downloads, three folders to read and the log folder, and no folder beside them")
+    @Test("The entitlements are the App Sandbox, Apple events to Mail, the folders the person chooses and the log folder")
     func entitlementsAreExact() throws {
         let data = try Data(contentsOf: root.appendingPathComponent("Resources/entitlements.plist"))
         let entitlements = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         #expect(
             Set(entitlements.keys) == [
                 "com.apple.security.app-sandbox", "com.apple.security.automation.apple-events",
-                "com.apple.security.temporary-exception.apple-events", "com.apple.security.files.downloads.read-write",
-                "com.apple.security.temporary-exception.files.home-relative-path.read-only",
+                "com.apple.security.temporary-exception.apple-events",
+                "com.apple.security.files.user-selected.read-write", "com.apple.security.files.bookmarks.app-scope",
                 "com.apple.security.temporary-exception.files.home-relative-path.read-write",
             ])
         #expect(entitlements["com.apple.security.temporary-exception.apple-events"] as? [String] == ["com.apple.mail"])
-        #expect(
-            entitlements["com.apple.security.temporary-exception.files.home-relative-path.read-only"] as? [String]
-                == ["/Desktop/", "/Documents/", "/Code/"])
         #expect(
             entitlements["com.apple.security.temporary-exception.files.home-relative-path.read-write"] as? [String]
                 == ["/Library/Logs/codes.eneko.mcp/"])
     }
 
-    @Test("The Info.plist says why each folder is touched")
+    @Test("The Info.plist says why Mail is controlled, and describes no folder")
     func usageDescriptions() throws {
         let plistData = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
         let plist = try #require(try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any])
-        for key in [
-            "NSAppleEventsUsageDescription", "NSDesktopFolderUsageDescription", "NSDocumentsFolderUsageDescription",
-            "NSDownloadsFolderUsageDescription",
-        ] {
-            #expect((plist[key] as? String)?.isEmpty == false, "\(key)")
-        }
-        #expect(plist["NSAppDataUsageDescription"] == nil)
+        #expect((plist["NSAppleEventsUsageDescription"] as? String)?.isEmpty == false)
+        #expect(plist.keys.filter { $0.hasSuffix("UsageDescription") } == ["NSAppleEventsUsageDescription"])
     }
 }

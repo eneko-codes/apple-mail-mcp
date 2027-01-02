@@ -443,11 +443,15 @@ struct ToolResult {
     var objects: [TouchedObject]
 }
 
+func chosen(_ places: URL...) -> ChosenFolders {
+    ChosenFolders(paths: places.map { $0.resolvingSymlinksInPath().path }, canWrite: true)
+}
+
 func call(
     _ name: String, _ arguments: [String: Value] = [:], store: FakeMailStore = FakeMailStore(),
-    timeout: Duration = Configuration.callTimeLimit, downloads: AccessFolders = AccessFolders(alsoReadable: [])
+    timeout: Duration = Configuration.callTimeLimit, folders: ChosenFolders = chosen()
 ) async -> ToolResult {
-    let tools = MailTools(store: store, calendar: Fixtures.calendar, timeout: timeout, access: downloads)
+    let tools = MailTools(store: store, calendar: Fixtures.calendar, timeout: timeout, folders: folders)
     let result = await tools.handle(.init(name: name, arguments: arguments))
     return ToolResult(text: result.text, isError: result.isError, failure: result.failure, objects: result.objects)
 }

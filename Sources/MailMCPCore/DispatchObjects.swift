@@ -279,6 +279,7 @@ extension MailTools {
     func saveAttachment(_ arguments: Arguments) async throws -> ToolReply {
         let id = try arguments.messageID("id")
         let attachment = try arguments.requiredString("attachment")
+        let folder = try files.destination()
         let target = MailObject.attachment(message: id, id: attachment)
         let facts = try object(
             try await store.values(of: target, [Properties.attachment[1], Properties.attachment[4]]), "attachment",
@@ -287,14 +288,14 @@ extension MailTools {
         let name: String
         if case .text(let own)? = facts["name"], !own.isEmpty { name = own } else { name = "attachment" }
         concerning([TouchedObject(name: name, identifier: attachment)])
-        let staged = access.stagingURL(for: name)
+        let staged = MailFiles.stagingURL(for: name, in: folder)
         do {
             try await store.saveAttachment(target, toPath: staged.path)
         } catch {
             try? FileManager.default.removeItem(at: staged)
             throw error
         }
-        let saved = try access.settle(staged, as: name)
+        let saved = try MailFiles.settle(staged, as: name)
         let renamed =
             saved.url.lastPathComponent == name
             ? "" : " The attachment's own name in the message is '\(ToolStandard.echo(Format.oneLine(name)))'; it was saved under the name above."

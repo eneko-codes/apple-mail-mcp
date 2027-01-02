@@ -420,7 +420,7 @@ public struct Format: Sendable {
         return text + "\n\n" + body.shown
     }
 
-    public func status(_ state: MailAvailability, binaryPath: String) -> String {
+    public func status(_ state: MailAvailability, binaryPath: String, folders: ChosenFolders = .shared) -> String {
         let headline: String
         switch state {
         case .ready: headline = "Mail: RUNNING, automation permitted."
@@ -460,6 +460,7 @@ public struct Format: Sendable {
             ),
             ("call time limit", "\(Configuration.callTimeLimit.components.seconds) seconds"),
         ])
+        text += "\n\n" + folders.summary + " mail_choose_folder lets the person choose one."
         if state != .ready {
             text += "\n\n" + ToolError.availabilityMessage(state)
         }

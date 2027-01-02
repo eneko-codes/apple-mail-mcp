@@ -340,7 +340,7 @@ extension MailTools {
         let subject = try arguments.requiredString("subject")
         guard let content = try arguments.optionalText("content") else { throw ToolError.missingArgument("content") }
         let requestedSender = try arguments.optionalString("sender")
-        let attachments = try access.files(try arguments.stringArray("attachments"))
+        let attachments = try files.regularFiles(try arguments.stringArray("attachments"))
         let signature = try arguments.optionalString("message_signature")
         let visible = try arguments.bool("visible")
         let saves = try arguments.bool("save")
@@ -382,7 +382,7 @@ extension MailTools {
         if update.content == nil, mode != nil {
             throw ToolError.badArgument(name: "content_mode", reason: "it needs 'content'")
         }
-        let attachments = try access.files(try arguments.stringArray("attachments"))
+        let attachments = try files.regularFiles(try arguments.stringArray("attachments"))
         let signature = try arguments.optionalString("message_signature")
         guard !update.isEmpty || !attachments.isEmpty || signature != nil else {
             throw ToolError.nothingToChange(tool: ToolCatalog.updateOutgoingName)
@@ -503,8 +503,7 @@ extension MailTools {
 
     func importMailbox(_ arguments: Arguments) async throws -> ToolReply {
         let raw = try arguments.requiredString("path")
-        guard UserHome.expandingTilde(in: raw).hasPrefix("/") else { throw ToolError.notAbsolutePath(raw) }
-        let path = try access.existing(raw, directories: true)
+        let path = try files.existing(raw, directories: true)
         let touched = TouchedObject(name: URL(fileURLWithPath: path).lastPathComponent, identifier: path)
         concerning([touched])
         try await store.importMailbox(path: path)

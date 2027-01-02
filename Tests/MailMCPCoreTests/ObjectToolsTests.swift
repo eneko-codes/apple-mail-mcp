@@ -6,17 +6,17 @@ import Testing
 @Suite("Settings and objects")
 struct ObjectToolsTests {
 
-    private func folder() throws -> (AccessFolders, URL) {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mail-downloads-\(UUID().uuidString)")
+    private func folder() throws -> (ChosenFolders, URL) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mail-files-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return (AccessFolders(downloads: url, alsoReadable: []), url)
+        return (chosen(url), url)
     }
 
     private func run(
         _ name: String, _ arguments: [String: Value] = [:], store: FakeMailStore = FakeMailStore(),
-        downloads: AccessFolders = AccessFolders()
+        folders: ChosenFolders = chosen()
     ) async -> ToolResult {
-        let tools = MailTools(store: store, calendar: Fixtures.calendar, access: downloads)
+        let tools = MailTools(store: store, calendar: Fixtures.calendar, folders: folders)
         let result = await tools.handle(.init(name: name, arguments: arguments))
         return ToolResult(text: result.text, isError: result.isError, failure: result.failure, objects: result.objects)
     }
@@ -118,9 +118,9 @@ struct ObjectToolsTests {
         #expect(bad.isError && bad.text.contains("one of source, all_headers"))
     }
 
-    @Test("Attachments are listed, and one is saved into Downloads under a name that is free")
+    @Test("Attachments are listed, and one is saved into the chosen folder under a name that is free")
     func attachments() async throws {
-        let (downloads, url) = try folder()
+        let (folders, url) = try folder()
         defer { try? FileManager.default.removeItem(at: url) }
         let message = Fixtures.messages[0]
         let store = FakeMailStore()
@@ -131,28 +131,28 @@ struct ObjectToolsTests {
             ]
         ])
         store.objects[.attachment(message: message.id, id: "att-1")] = ["name": .text("report.pdf"), "downloaded": .boolean(true)]
-        let listed = await run(ToolCatalog.listAttachmentsName, ["id": .string(message.id.encoded)], store: store, downloads: downloads)
+        let listed = await run(ToolCatalog.listAttachmentsName, ["id": .string(message.id.encoded)], store: store, folders: folders)
         #expect(listed.text.contains("id=att-1  report.pdf  application/pdf  2048 bytes  downloaded"))
         let arguments: [String: Value] = ["id": .string(message.id.encoded), "attachment": "att-1"]
-        let first = await run(ToolCatalog.saveAttachmentName, arguments, store: store, downloads: downloads)
+        let first = await run(ToolCatalog.saveAttachmentName, arguments, store: store, folders: folders)
         #expect(!first.isError && first.text.contains("report.pdf") && !first.text.contains("report 2.pdf"))
-        let second = await run(ToolCatalog.saveAttachmentName, arguments, store: store, downloads: downloads)
+        let second = await run(ToolCatalog.saveAttachmentName, arguments, store: store, folders: folders)
         #expect(second.text.contains("report 2.pdf"))
         #expect(first.text.hasPrefix("Saved 19 bytes to \(url.appendingPathComponent("report.pdf").path)"))
         #expect(store.savedAttachments.allSatisfy { URL(fileURLWithPath: $0.path).lastPathComponent.hasPrefix(".mail-attachment-") })
         #expect(try FileManager.default.contentsOfDirectory(atPath: url.path).sorted() == ["report 2.pdf", "report.pdf"])
         #expect(try Data(contentsOf: url.appendingPathComponent("report.pdf")) == Data("invented attachment".utf8))
         store.objects[.attachment(message: message.id, id: "att-1")] = ["name": .text("report.pdf"), "downloaded": .boolean(false)]
-        let notYet = await run(ToolCatalog.saveAttachmentName, arguments, store: store, downloads: downloads)
+        let notYet = await run(ToolCatalog.saveAttachmentName, arguments, store: store, folders: folders)
         #expect(notYet.isError && notYet.text.contains("has not downloaded"))
         let unknown = await run(
-            ToolCatalog.saveAttachmentName, ["id": .string(message.id.encoded), "attachment": "nope"], store: store, downloads: downloads)
+            ToolCatalog.saveAttachmentName, ["id": .string(message.id.encoded), "attachment": "nope"], store: store, folders: folders)
         #expect(unknown.isError && unknown.text.contains("mail_list_attachments"))
     }
 
-    @Test("A message is composed with attachments from Downloads only, and with a signature")
+    @Test("A message is composed with attachments from a chosen folder only, and with a signature")
     func composeWithAttachments() async throws {
-        let (downloads, url) = try folder()
+        let (folders, url) = try folder()
         defer { try? FileManager.default.removeItem(at: url) }
         let file = url.appendingPathComponent("plan.txt")
         try Data("invented".utf8).write(to: file)
@@ -162,18 +162,18 @@ struct ObjectToolsTests {
         let made = await run(
             ToolCatalog.createOutgoingName,
             ["subject": "s", "content": "c", "attachments": .array([.string(file.path)]), "message_signature": "Work", "save": true],
-            store: store, downloads: downloads)
+            store: store, folders: folders)
         #expect(!made.isError && made.text.contains("1 attachment asked for."))
         #expect(store.attached.first?.paths == [file.path] && store.saved == [9101])
         #expect(store.written.first?.values["message signature"] == .named("Work"))
         #expect(made.text.contains("attachments 1 (Mail does not give the names of a draft's attachments)"))
         #expect(!made.text.contains("plan.txt") && made.text.contains("no tool here can remove it"))
         let outside = await run(
-            ToolCatalog.createOutgoingName, ["subject": "s", "content": "c", "attachments": ["/etc/hosts"]], store: store, downloads: downloads)
-        #expect(outside.isError && outside.text.contains("is not inside one of the folders this server may pass to Mail"))
+            ToolCatalog.createOutgoingName, ["subject": "s", "content": "c", "attachments": ["/etc/hosts"]], store: store, folders: folders)
+        #expect(outside.isError && outside.text.contains("outside the folders the person chose"))
         let missing = await run(
             ToolCatalog.createOutgoingName, ["subject": "s", "content": "c", "attachments": .array([.string(url.appendingPathComponent("none").path)])],
-            store: store, downloads: downloads)
+            store: store, folders: folders)
         #expect(missing.isError && missing.text.contains("does not exist. Nothing was created"))
         #expect(store.drafts.count == 1)
     }
@@ -316,13 +316,13 @@ struct ObjectToolsTests {
 
     @Test("An attachment Mail reports with no name is saved as attachment")
     func nameless() async throws {
-        let (downloads, url) = try folder()
+        let (folders, url) = try folder()
         defer { try? FileManager.default.removeItem(at: url) }
         let message = Fixtures.messages[0]
         let store = FakeMailStore()
         store.objects[.attachment(message: message.id, id: "x")] = ["name": .missing, "downloaded": .boolean(true)]
         let saved = await run(
-            ToolCatalog.saveAttachmentName, ["id": .string(message.id.encoded), "attachment": "x"], store: store, downloads: downloads)
+            ToolCatalog.saveAttachmentName, ["id": .string(message.id.encoded), "attachment": "x"], store: store, folders: folders)
         #expect(!saved.isError && saved.text.contains("/attachment."))
         #expect(try FileManager.default.contentsOfDirectory(atPath: url.path) == ["attachment"])
     }

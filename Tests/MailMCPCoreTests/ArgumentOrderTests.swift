@@ -8,7 +8,9 @@ struct ArgumentOrderTests {
 
     private static let id = Value.string(Fixtures.messages[0].id.encoded)
 
-    static func valid(in downloads: URL) -> [String: [String: Value]] {
+    private static let handled = ToolCatalog.all().filter { !$0.name.hasSuffix(ChosenFolders.toolSuffix) }
+
+    static func valid(in folder: URL) -> [String: [String: Value]] {
         [
             ToolCatalog.statusName: [:],
             ToolCatalog.getApplicationName: [:],
@@ -35,7 +37,7 @@ struct ArgumentOrderTests {
             ToolCatalog.sendName: ["id": 9001, "expected_name": "friend@example.invalid", "confirm": true],
             ToolCatalog.checkName: [:],
             ToolCatalog.synchronizeName: ["account": "Work"],
-            ToolCatalog.importName: ["path": .string(downloads.appendingPathComponent("Export.mbox").path)],
+            ToolCatalog.importName: ["path": .string(folder.appendingPathComponent("Export.mbox").path)],
             ToolCatalog.mailtoName: ["url": "mailto:a@example.invalid"],
             ToolCatalog.getAccountName: ["account": "Personal"],
             ToolCatalog.updateAccountName: ["account": "Personal", "full_name": "A Person", "confirm": true],
@@ -80,14 +82,14 @@ struct ArgumentOrderTests {
         var description: String { "\(tool).\(argument)\(missing ? " missing" : " wrongly typed")" }
     }
 
-    static let probes: [Probe] = ToolCatalog.all().flatMap { tool -> [Probe] in
+    static let probes: [Probe] = Self.handled.flatMap { tool -> [Probe] in
         let properties = tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
         let required = Set(tool.inputSchema.objectValue?["required"]?.arrayValue?.compactMap(\.stringValue) ?? [])
         return properties.keys.sorted().map { Probe(tool: tool.name, argument: $0, missing: false) }
             + required.sorted().map { Probe(tool: tool.name, argument: $0, missing: true) }
     }
 
-    private func prepared() throws -> (FakeMailStore, AccessFolders, URL) {
+    private func prepared() throws -> (FakeMailStore, ChosenFolders, URL) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mail-order-\(UUID().uuidString)")
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent("Export.mbox"), withIntermediateDirectories: true)
@@ -99,22 +101,22 @@ struct ArgumentOrderTests {
         store.objects[.attachment(message: Fixtures.messages[0].id, id: "a")] = [
             "name": .text("report.pdf"), "downloaded": .boolean(true),
         ]
-        return (store, AccessFolders(downloads: folder, alsoReadable: []), folder)
+        return (store, chosen(folder), folder)
     }
 
     @Test("Every argument of every tool, given the wrong type or left out, is refused before one Apple event is sent", arguments: probes)
     func refusedBeforeMail(_ probe: Probe) async throws {
-        let (store, downloads, folder) = try prepared()
+        let (store, folders, folder) = try prepared()
         defer { try? FileManager.default.removeItem(at: folder) }
         var arguments = try #require(Self.valid(in: folder)[probe.tool])
-        let tool = try #require(ToolCatalog.all().first { $0.name == probe.tool })
+        let tool = try #require(Self.handled.first { $0.name == probe.tool })
         if probe.missing {
             arguments[probe.argument] = nil
         } else {
             let schema = try #require(tool.inputSchema.objectValue?["properties"]?.objectValue?[probe.argument])
             arguments[probe.argument] = Self.wrong(schema)
         }
-        let result = await call(probe.tool, arguments, store: store, downloads: downloads)
+        let result = await call(probe.tool, arguments, store: store, folders: folders)
         #expect(result.isError, "\(probe): \(result.text)")
         if probe.missing && probe.argument == "confirm" {
             #expect(result.text.hasPrefix("\(probe.tool) requires confirm=true"), "\(probe): \(result.text)")
@@ -128,14 +130,14 @@ struct ArgumentOrderTests {
 
     @Test("The arguments the table calls valid do work, so the refusals above are about the one argument that was spoiled")
     func theValidCallsWork() async throws {
-        for tool in ToolCatalog.all() {
-            let (store, downloads, folder) = try prepared()
+        for tool in Self.handled {
+            let (store, folders, folder) = try prepared()
             defer { try? FileManager.default.removeItem(at: folder) }
             let arguments = try #require(Self.valid(in: folder)[tool.name], "no valid arguments for \(tool.name)")
-            let result = await call(tool.name, arguments, store: store, downloads: downloads)
+            let result = await call(tool.name, arguments, store: store, folders: folders)
             #expect(!result.isError, Comment(rawValue: "\(tool.name): \(result.text)"))
         }
-        #expect(Self.valid(in: URL(fileURLWithPath: "/")).count == ToolCatalog.all().count)
+        #expect(Self.valid(in: URL(fileURLWithPath: "/")).count == Self.handled.count)
     }
 
     @Test("A date that does not exist, a to_date before from_date and an argument the schema does not list are refused before Mail is asked")
