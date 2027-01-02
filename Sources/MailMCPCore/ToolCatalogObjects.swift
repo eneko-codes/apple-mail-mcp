@@ -163,8 +163,8 @@ extension ToolCatalog {
 
     static let saveAttachment = Tool(
         name: saveAttachmentName,
-        title: "Save an attachment to Downloads",
-        description: "Saves one attachment of a received message into the Downloads folder.",
+        title: "Save an attachment to a folder",
+        description: "Saves one attachment of a received message into the folder the person chose last.",
         inputSchema: object(
             properties: [
                 "id": string(messageIDHelp),

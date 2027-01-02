@@ -305,7 +305,7 @@ struct NamesTests {
     private func logged(_ name: String, _ arguments: [String: Value], store: FakeMailStore) async -> [String] {
         let lines = Mutex<[String]>([])
         let handler = MailMCPServer.handler(
-            tools: MailTools(store: store, calendar: Fixtures.calendar, access: AccessFolders(alsoReadable: [])),
+            tools: MailTools(store: store, calendar: Fixtures.calendar, folders: chosen()),
             log: { line in lines.withLock { $0.append(line) } })
         let message: Value = [
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["_meta": ["io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": [:]], "name": .string(name), "arguments": .object(arguments)],

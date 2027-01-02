@@ -1,31 +1,19 @@
 import Foundation
 
-public struct AccessFolders: Sendable {
-    let downloads: URL
-    let readable: [URL]
+public struct MailFiles: Sendable {
+    let folders: ChosenFolders
 
-    public init(downloads: URL? = nil, alsoReadable: [URL]? = nil) {
-        let folder = downloads ?? UserHome.url.appendingPathComponent("Downloads", isDirectory: true)
-        self.downloads = folder
-        self.readable =
-            [folder]
-            + (alsoReadable
-                ?? ["Desktop", "Documents", "Code"].map { UserHome.url.appendingPathComponent($0, isDirectory: true) })
-    }
+    public init(folders: ChosenFolders = .shared) { self.folders = folders }
 
-    var directory: URL { downloads }
-
-    func isInside(_ path: String) -> Bool {
-        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        return readable.contains { file.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
+    func destination() throws -> URL {
+        guard let folder = folders.destination else { throw ToolError.noFolderChosen }
+        return folder
     }
 
     private func followed(_ path: String) throws -> String {
-        let roots = readable.map { $0.resolvingSymlinksInPath().path }
         do {
             return try FinderAlias.following(path) { original in
-                let file = URL(fileURLWithPath: original).resolvingSymlinksInPath().path
-                return FinderAlias.processCanRead(original) && roots.contains { file == $0 || file.hasPrefix($0 + "/") }
+                FinderAlias.processCanRead(original) && folders.contains(URL(fileURLWithPath: original).resolvingSymlinksInPath().path)
             }
         } catch let problem as FinderAlias.Problem {
             throw ToolError.aliasNotFollowed(problem)
@@ -34,7 +22,11 @@ public struct AccessFolders: Sendable {
 
     func existing(_ raw: String, directories: Bool) throws -> String {
         let path = try followed(UserHome.expandingTilde(in: raw))
-        guard path.hasPrefix("/"), isInside(path) else { throw ToolError.fileOutsideAllowedFolders(raw, folders: readable.map(\.lastPathComponent)) }
+        guard path.hasPrefix("/") else { throw ToolError.notAbsolutePath(raw) }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard folders.contains(resolved) else {
+            throw ToolError.outsideChosenFolders(folders.refusal(path: resolved, prefix: "mail"))
+        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw ToolError.attachmentMissing(raw)
@@ -43,7 +35,7 @@ public struct AccessFolders: Sendable {
         return path
     }
 
-    func files(_ requested: [String]) throws -> [String] {
+    func regularFiles(_ requested: [String]) throws -> [String] {
         guard requested.count <= Configuration.attachmentsPerCall else {
             throw ToolError.badArgument(
                 name: "attachments", reason: "at most \(Configuration.attachmentsPerCall) files are taken in one call")
@@ -73,23 +65,24 @@ public struct AccessFolders: Sendable {
         return "\(url.deletingPathExtension().lastPathComponent) \(number)\(ending)"
     }
 
-    func stagingURL(for name: String) -> URL {
-        let ending = URL(fileURLWithPath: Self.safeName(name)).pathExtension
+    static func stagingURL(for name: String, in folder: URL) -> URL {
+        let ending = URL(fileURLWithPath: safeName(name)).pathExtension
         let usable = ending.count <= 16 && ending.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        return directory.appendingPathComponent(
+        return folder.appendingPathComponent(
             ".mail-attachment-\(UUID().uuidString)" + (usable && !ending.isEmpty ? "." + ending : ""),
             isDirectory: false)
     }
 
-    func settle(_ staged: URL, as name: String) throws -> (url: URL, byteCount: Int) {
+    static func settle(_ staged: URL, as name: String) throws -> (url: URL, byteCount: Int) {
         defer { try? FileManager.default.removeItem(at: staged) }
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: staged.path),
             attributes[.type] as? FileAttributeType == .typeRegular,
             let byteCount = attributes[.size] as? Int
         else { throw ToolError.attachmentNotSaved }
-        let wanted = Self.safeName(name)
+        let wanted = safeName(name)
+        let folder = staged.deletingLastPathComponent()
         for number in 1...Configuration.attachmentNumberLimit {
-            let target = directory.appendingPathComponent(Self.numbered(wanted, number), isDirectory: false)
+            let target = folder.appendingPathComponent(numbered(wanted, number), isDirectory: false)
             do {
                 try FileManager.default.moveItem(at: staged, to: target)
                 return (target, byteCount)

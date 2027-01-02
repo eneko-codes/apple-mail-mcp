@@ -9,7 +9,7 @@ struct AliasPathTests {
 
     init() throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("home-\(UUID().uuidString)")
-        for folder in ["Documents", "Downloads", "Elsewhere"] {
+        for folder in ["Second", "Chosen", "Elsewhere"] {
             try FileManager.default.createDirectory(
                 at: home.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
@@ -22,10 +22,8 @@ struct AliasPathTests {
     }
 
     private func importing(_ name: String, into store: FakeMailStore) async -> ToolOutput {
-        let access = AccessFolders(
-            downloads: home.appendingPathComponent("Downloads"),
-            alsoReadable: [home.appendingPathComponent("Documents")])
-        let tools = MailTools(store: store, access: access)
+        let folders = chosen(home.appendingPathComponent("Chosen"), home.appendingPathComponent("Second"))
+        let tools = MailTools(store: store, folders: folders)
         return await tools.handle(
             ToolCall(name: "mail_import_mailbox", arguments: ["path": .string(home.appendingPathComponent(name).path)]))
     }
@@ -33,19 +31,19 @@ struct AliasPathTests {
     @Test("Mail is handed the original, and the result says so")
     func followsToTheOriginal() async throws {
         defer { try? FileManager.default.removeItem(at: home) }
-        try alias("Downloads/Archive alias", of: "Documents/Archive.mbox")
+        try alias("Chosen/Archive alias", of: "Second/Archive.mbox")
         let store = FakeMailStore()
-        let output = await importing("Downloads/Archive alias", into: store)
+        let output = await importing("Chosen/Archive alias", into: store)
         #expect(output.text.contains("is a Finder alias of"), "\(output.text)")
-        #expect(store.imported.count == 1 && store.imported.allSatisfy { $0.hasSuffix("/Documents/Archive.mbox") }, "\(store.imported)")
+        #expect(store.imported.count == 1 && store.imported.allSatisfy { $0.hasSuffix("/Second/Archive.mbox") }, "\(store.imported)")
     }
 
     @Test("An original outside the folders Mail may be handed is refused without its path")
     func refusesAnOriginalOutside() async throws {
         defer { try? FileManager.default.removeItem(at: home) }
-        try alias("Downloads/Archive alias", of: "Elsewhere/Hidden.mbox")
+        try alias("Chosen/Archive alias", of: "Elsewhere/Hidden.mbox")
         let store = FakeMailStore()
-        let output = await importing("Downloads/Archive alias", into: store)
+        let output = await importing("Chosen/Archive alias", into: store)
         #expect(output.isError && output.text.contains("this server cannot read"), "\(output.text)")
         #expect(!output.text.contains("Elsewhere") && !output.text.contains("Hidden"))
         #expect(store.imported.isEmpty)
